@@ -27,3 +27,6 @@ desktop.ini
 publish/
 *.app
 *.msi
+
+# AI assistant local state
+.workbuddy-ai/
