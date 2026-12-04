@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ChineseChess.Core/ChineseChess.Core.csproj" />
+    <Project Path="src/ChineseChess.Storage/ChineseChess.Storage.csproj" />
+    <Project Path="src/ChineseChess.App/ChineseChess.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ChineseChess.Core.Tests/ChineseChess.Core.Tests.csproj" />
+  </Folder>
+</Solution>

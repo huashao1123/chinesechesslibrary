@@ -1,0 +1,66 @@
+{
+  "hang_piece": [
+    {
+      "id": "hang_piece_01",
+      "type": "hang_piece",
+      "title": "这一步，你的子没人保护",
+      "body": "你把它走到这里，他的子正好能吃到，旁边也没有你的子能救它。",
+      "tip": "下次走子前，先问一句：这个子有没有人保？",
+      "highlight": ["from", "to", "attackerSquare"]
+    },
+    {
+      "id": "hang_piece_02",
+      "type": "hang_piece",
+      "title": "这个子送到了他嘴边",
+      "body": "他下一步就能吃掉它，而你来不及救。",
+      "tip": "走之前看看，他的哪个子正对着这里。",
+      "highlight": ["from", "to"]
+    },
+    {
+      "id": "hang_piece_03",
+      "type": "hang_piece",
+      "title": "这里有点危险",
+      "body": "你的子走到了他能打到的地方。",
+      "tip": "先想想他下一步想吃什么。",
+      "highlight": ["to"]
+    }
+  ],
+  "miss_mate": [
+    {
+      "id": "miss_mate_01",
+      "type": "miss_mate",
+      "title": "没看到他要将死你",
+      "body": "你走完这步，他三步内就能把你的将困住。",
+      "tip": "走之前先看一眼：他有没有连续将军的办法。",
+      "highlight": ["from", "to", "threat"]
+    },
+    {
+      "id": "miss_mate_02",
+      "type": "miss_mate",
+      "title": "你的将有点危险",
+      "body": "他已经有杀棋的路线了，你这一步没挡住。",
+      "tip": "多想一步：他将死你最短要几步。",
+      "highlight": ["to"]
+    }
+  ],
+  "miss_capture": [
+    {
+      "id": "miss_capture_01",
+      "type": "miss_capture",
+      "title": "该吃子的时候没吃",
+      "body": "这里本来能吃掉他的子，你没有走。",
+      "tip": "走之前数一数：双方谁能白吃子。",
+      "highlight": ["from", "to"]
+    }
+  ],
+  "generic": [
+    {
+      "id": "generic_01",
+      "type": "generic",
+      "title": "这一步亏了",
+      "body": "这步走完，你的形势变差了。",
+      "tip": "看看绿色虚影，那是更好的走法。",
+      "highlight": ["to", "best"]
+    }
+  ]
+}

@@ -1,0 +1,167 @@
+using ChineseChess.Core.Engine;
+
+namespace ChineseChess.Core;
+
+/// <summary>
+/// 一局对局的状态：棋盘、走子方、历史、悔棋次数、终局判定。
+/// <para>非线程安全——只在 UI 线程变更；传给引擎前先 Clone()。Board 不记录历史，全部由本类维护。</para>
+/// </summary>
+public sealed class GameSession
+{
+    public const int MaxUndos = 3;
+
+    private readonly List<MoveRecord> _moves = [];
+    private readonly List<UndoEvent> _undoEvents = [];
+    private readonly RepetitionTracker _history = new();
+    private readonly List<(Board Board, Side SideToMove, RuleContext Context)> _snapshots = [];
+
+    private GameSession(Guid id, AiLevel level, Side playerSide, DateTime startedAtUtc, Board board, Side sideToMove)
+    {
+        Id = id;
+        Level = level;
+        PlayerSide = playerSide;
+        StartedAtUtc = startedAtUtc;
+        Board = board;
+        SideToMove = sideToMove;
+    }
+
+    public Guid Id { get; }
+    public AiLevel Level { get; }
+    public Side PlayerSide { get; }
+    public DateTime StartedAtUtc { get; }
+    public Board Board { get; }
+    public Side SideToMove { get; private set; }
+    public int HalfmoveClock { get; private set; }
+    public int FullmoveNumber { get; private set; } = 1;
+    public int MoveCount => _moves.Count;
+    public int UndoRemaining => MaxUndos - _undoEvents.Count;
+    public GameStatus Status { get; private set; } = new(GameResult.Ongoing, GameEndReason.None);
+    public bool IsOver => Status.IsOver;
+    public IReadOnlyList<MoveRecord> Moves => _moves;
+    public IReadOnlyList<UndoEvent> UndoEvents => _undoEvents;
+
+    public static GameSession StartNew(Guid id, AiLevel level, Side playerSide, DateTime utcNow, string initialFen = Fen.Initial)
+    {
+        var pos = Fen.ParseFull(initialFen);
+        return new GameSession(id, level, playerSide, utcNow, pos.Board, pos.SideToMove)
+        {
+            HalfmoveClock = pos.HalfmoveClock,
+            FullmoveNumber = pos.FullmoveNumber
+        };
+    }
+
+    /// <summary>当前判定上下文。</summary>
+    private RuleContext Context => new(SideToMove, HalfmoveClock, FullmoveNumber, _history);
+
+    /// <summary>走一手。<paramref name="evalBeforeCp"/> / <paramref name="evalAfterCp"/> 均为红方视角静态评估。</summary>
+    public GameStatus ApplyMove(Move move, int evalBeforeCp, int evalAfterCp)
+    {
+        if (IsOver) throw new InvalidOperationException("对局已结束，不能再走子");
+
+        // 合法性校验
+        var legal = new List<Move>(64);
+        MoveGenerator.GenerateLegalMoves(Board, SideToMove, legal);
+        if (!legal.Contains(move))
+            throw new ArgumentException("非法着法", nameof(move));
+
+        // 快照（供悔棋重放）
+        _snapshots.Add((Board.Clone(), SideToMove, Context));
+
+        var mover = SideToMove;
+        var captured = MoveGenerator.MakeMove(Board, move);
+        var givesCheck = MoveGenerator.IsInCheck(Board, Piece.Opponent(mover));
+
+        // 半回合钟：中国象棋的 120 ply 规则只按「无吃子」计，兵/卒移动不归零。
+        HalfmoveClock = captured != 0 ? 0 : HalfmoveClock + 1;
+
+        if (mover == Side.Black) FullmoveNumber++;
+
+        _moves.Add(new MoveRecord(_moves.Count, move, captured, givesCheck, evalBeforeCp, evalAfterCp));
+
+        var keyAfter = Zobrist.Compute(Board, Piece.Opponent(mover));
+        _history.Push(keyAfter, mover, givesCheck);
+
+        SideToMove = Piece.Opponent(mover);
+        Status = Referee.Evaluate(Board, SideToMove, Context);
+        return Status;
+    }
+
+    /// <summary>便捷重载：只走子、不记评估（用于无复盘分析的场景）。</summary>
+    public GameStatus ApplyMove(Move move)
+        => ApplyMove(move, 0, 0);
+
+    /// <summary>认输：按玩家视角记负。</summary>
+    public void Resign()
+    {
+        if (IsOver) return;
+        Status = new GameStatus(
+            PlayerSide == Side.Red ? GameResult.BlackWin : GameResult.RedWin,
+            GameEndReason.Resign);
+    }
+
+    /// <summary>
+    /// 悔棋：回退 2 手（AI + 玩家），回到玩家该走的局面。固定 3 次、必选原因、终局后无效。
+    /// </summary>
+    public IReadOnlyList<MoveRecord> Undo(UndoReason reason)
+    {
+        if (IsOver) throw new InvalidOperationException("终局后不能悔棋");
+        if (reason == UndoReason.None) throw new ArgumentException("必须选择悔棋原因", nameof(reason));
+        if (UndoRemaining <= 0) throw new InvalidOperationException("悔棋次数已用完");
+        if (_snapshots.Count < 2) throw new InvalidOperationException("还没有可悔的棋");
+
+        var removed = new List<MoveRecord>();
+        for (var i = 0; i < 2; i++)
+        {
+            var snapshot = _snapshots[^1];
+            _snapshots.RemoveAt(_snapshots.Count - 1);
+
+            var last = _moves[^1];
+            _moves.RemoveAt(_moves.Count - 1);
+            removed.Add(last);
+
+            Board.Clear();
+            for (var j = 0; j < Board.Size; j++) Board[j] = snapshot.Board[j];
+            SideToMove = snapshot.SideToMove;
+            HalfmoveClock = snapshot.Context.HalfmoveClock;
+            FullmoveNumber = snapshot.Context.FullmoveNumber;
+            _history.Pop();
+
+            if (_snapshots.Count == 0) break;
+        }
+
+        _undoEvents.Add(new UndoEvent(_moves.Count, reason, DateTime.UtcNow));
+        Status = new GameStatus(GameResult.Ongoing, GameEndReason.None);
+        return removed;
+    }
+
+    /// <summary>
+    /// 恢复断点续局前已用掉的悔棋次数。次数只由 UndoEvents 决定，
+    /// 快照与重复局面历史已从 moves 重放重建，无需恢复。
+    /// </summary>
+    public void RestoreUndoHistory(IReadOnlyList<UndoEvent> events)
+    {
+        _undoEvents.Clear();
+        foreach (var e in events) _undoEvents.Add(e);
+    }
+
+    /// <summary>导出棋谱（终局或断点续局时落库）。</summary>
+    public GameRecord ToGameRecord(string levelName)
+    {
+        var playerResult = GameResultMapper.ToPlayerResult(Status.Result, PlayerSide);
+        return new GameRecord
+        {
+            Id = Id,
+            StartedAtUtc = StartedAtUtc,
+            EndedAtUtc = IsOver ? DateTime.UtcNow : null,
+            AiLevelIndex = Array.IndexOf(AiLevel.All, Level),
+            AiLevelName = levelName,
+            PlayerSide = PlayerSide,
+            Result = playerResult,
+            EndReason = Status.Reason,
+            IsComplete = MoveCount >= 10 && IsOver,
+            FinalFen = Fen.ToFen(Board, SideToMove, HalfmoveClock, FullmoveNumber),
+            Moves = _moves.ToArray(),
+            UndoEvents = _undoEvents.ToArray()
+        };
+    }
+}

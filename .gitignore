@@ -1,0 +1,29 @@
+# Build output
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+
+# Test results
+TestResults/
+*.trx
+*.coverage
+coverage/
+
+# Local app data / DB
+*.db
+*.db-wal
+*.db-shm
+
+# OS files
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Publish output
+publish/
+*.app
+*.msi
