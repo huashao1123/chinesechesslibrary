@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ChineseChess.App.ViewModels"
+             xmlns:views="using:ChineseChess.App.Views"
+             x:Class="ChineseChess.App.Views.ReviewView"
+             x:DataType="vm:ReviewViewModel">
+    <Grid Background="#D9000000">
+        <Border Background="{DynamicResource Surface}" CornerRadius="12" Width="760" Padding="24"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="12">
+                <TextBlock Text="{Binding Title}" FontSize="24" />
+                <TextBlock Text="正在看这盘棋…" IsVisible="{Binding IsAnalyzing}" />
+
+                <!-- 第一屏：看哪里 -->
+                <StackPanel IsVisible="{Binding IsScreen1}" Spacing="8">
+                    <ItemsControl ItemsSource="{Binding PointLines}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+                        <Button Content="跳过" Command="{Binding SkipAllCommand}" />
+                        <Button Content="看看为什么" Command="{Binding WhyCommand}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- 第二屏：为什么 -->
+                <Grid IsVisible="{Binding IsScreen2}"
+                      ColumnDefinitions="360,*">
+                    <views:BoardView Grid.Column="0" Width="340" Height="380" State="{Binding Board}" />
+                    <StackPanel Grid.Column="1" Spacing="8" Margin="16,0,0,0">
+                        <TextBlock Text="{Binding TipTitle}" FontSize="18" />
+                        <TextBlock Text="{Binding TipBody}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding TipNext}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" />
+                        <Button Content="我来试试" Command="{Binding TryItCommand}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- 第三屏：重下一次 -->
+                <Grid IsVisible="{Binding IsScreen3}"
+                      ColumnDefinitions="360,*">
+                    <views:BoardView Grid.Column="0" Width="340" Height="380" State="{Binding Board}"
+                                     CellClicked="{Binding OnCellClicked}" />
+                    <StackPanel Grid.Column="1" Spacing="8" Margin="16,0,0,0">
+                        <TextBlock Text="{Binding RetryHint}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding RetryCount, StringFormat='已经试了 {0} 次'}" />
+                        <Button Content="给点提示" Command="{Binding GiveHintCommand}" />
+                        <Button Content="跳过这个" Command="{Binding SkipPointCommand}" />
+                    </StackPanel>
+                </Grid>
+
+                <Button Content="看完了，去休息" Command="{Binding GoRestCommand}" HorizontalAlignment="Right" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

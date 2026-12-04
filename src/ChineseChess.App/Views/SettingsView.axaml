@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ChineseChess.App.ViewModels"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             x:Class="ChineseChess.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+    <StackPanel Margin="48" Spacing="20" Background="{DynamicResource Background}">
+        <DockPanel><Button Content="← 设置" Command="{Binding BackCommand}" DockPanel.Dock="Left" /></DockPanel>
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="休息时间（长按 3 秒才能改）" FontSize="16" VerticalAlignment="Center" Width="260" />
+            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="5"><TextBlock Text="5 分钟" /></arc:HoldToConfirm>
+            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="10"><TextBlock Text="10 分钟" /></arc:HoldToConfirm>
+            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="15"><TextBlock Text="15 分钟" /></arc:HoldToConfirm>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="音效" Width="260" /><CheckBox IsChecked="{Binding SoundEnabled}" Command="{Binding ToggleSoundCommand}" /></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="自动调整难度" Width="260" /><CheckBox IsChecked="{Binding AutoDifficulty}" Command="{Binding ToggleAutoDifficultyCommand}" /><TextBlock Text="连赢会升一档，连输会降一档" FontSize="14" Foreground="{DynamicResource TextSecondary}" /></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="我下哪一方" Width="260" /><Button Content="红" Command="{Binding ChangeSideCommand}" CommandParameter="red" /><Button Content="黑" Command="{Binding ChangeSideCommand}" CommandParameter="black" /><Button Content="随机" Command="{Binding ChangeSideCommand}" CommandParameter="random" /></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="导出数据" Width="260" /><Button Content="导出" Command="{Binding ExportDataCommand}" /></StackPanel>
+        <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Danger}" />
+        <TextBlock Text="版本 1.0.0 · 数据位置 %LocalAppData%\ChineseChess" FontSize="14" Foreground="{DynamicResource TextSecondary}" />
+    </StackPanel>
+</UserControl>

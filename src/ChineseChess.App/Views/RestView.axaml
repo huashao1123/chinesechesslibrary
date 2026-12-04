@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ChineseChess.App.ViewModels"
+             x:Class="ChineseChess.App.Views.RestView"
+             x:DataType="vm:RestViewModel">
+    <Grid Background="{DynamicResource Background}" RowDefinitions="Auto,Auto,*,Auto">
+        <TextBlock Grid.Row="0" Text="{Binding Countdown}" FontSize="72" FontFamily="Consolas, monospace"
+                   HorizontalAlignment="Center" Margin="0,48,0,16" />
+        <TextBlock Grid.Row="1" Text="{Binding Message}" FontSize="18" HorizontalAlignment="Center" Margin="0,0,0,32" />
+        <Border Grid.Row="2" Background="{DynamicResource Surface}" CornerRadius="12" Margin="120,0" Padding="16">
+            <ListBox ItemsSource="{Binding RecentGames}" Background="Transparent" />
+        </Border>
+        <TextBlock Grid.Row="3" Text="没有关闭按钮。时间到了就能继续下棋。" FontSize="14"
+                   Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" Margin="0,16,0,24" />
+    </Grid>
+</UserControl>

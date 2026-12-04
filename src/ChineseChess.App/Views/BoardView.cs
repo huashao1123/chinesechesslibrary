@@ -1,0 +1,169 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using ChineseChess.Core;
+
+namespace ChineseChess.App.Views;
+
+/// <summary>
+/// 矢量棋盘控件：BoardView : Control，Render(DrawingContext) 分层绘制。
+/// 100–200% DPI 清晰；对局/复盘/闯关/自由摆棋四处复用。
+/// </summary>
+public sealed class BoardView : Control
+{
+    public static readonly StyledProperty<BoardRenderState?> StateProperty =
+        AvaloniaProperty.Register<BoardView, BoardRenderState?>(nameof(State));
+
+    public static readonly StyledProperty<Action<int>?> CellClickedProperty =
+        AvaloniaProperty.Register<BoardView, Action<int>?>(nameof(CellClicked));
+
+    public BoardRenderState? State
+    {
+        get => GetValue(StateProperty);
+        set => SetValue(StateProperty, value);
+    }
+
+    public Action<int>? CellClicked
+    {
+        get => GetValue(CellClickedProperty);
+        set => SetValue(CellClickedProperty, value);
+    }
+
+    // State 变化必须触发 Render()，否则走子/悔棋/复盘高亮后棋盘图像静止不动。
+    static BoardView() => AffectsRender<BoardView>(StateProperty);
+
+    private double CellSize => Math.Min(Bounds.Width / 9.0, Bounds.Height / 10.0);
+    private double OriginX => (Bounds.Width - CellSize * 8) / 2;
+    private double OriginY => (Bounds.Height - CellSize * 9) / 2;
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        var size = CellSize;
+        if (size <= 0) return;
+
+        var gridBrush = new SolidColorBrush(Color.Parse("#8A7A66"));
+        var mutedBrush = new SolidColorBrush(Color.Parse("#F0E6D2"));
+        var textBrush = new SolidColorBrush(Color.Parse("#5C4A38"));
+        var redBrush = new SolidColorBrush(Color.Parse("#C62828"));
+        var blackBrush = new SolidColorBrush(Color.Parse("#212121"));
+        var accentBrush = new SolidColorBrush(Color.Parse("#1976D2"));
+        var pieceBg = new SolidColorBrush(Colors.White);
+
+        // 1. 棋盘底
+        context.FillRectangle(mutedBrush, new Rect(OriginX - size * 0.5, OriginY - size * 0.5, size * 9, size * 10));
+
+        // 2. 格线
+        var pen = new Pen(gridBrush, 1);
+        for (var r = 0; r < 10; r++)
+            context.DrawLine(pen, new Point(OriginX, OriginY + r * size), new Point(OriginX + 8 * size, OriginY + r * size));
+        for (var c = 0; c < 9; c++)
+        {
+            if (c == 0 || c == 8)
+            {
+                context.DrawLine(pen, new Point(OriginX + c * size, OriginY), new Point(OriginX + c * size, OriginY + 9 * size));
+            }
+            else
+            {
+                context.DrawLine(pen, new Point(OriginX + c * size, OriginY), new Point(OriginX + c * size, OriginY + 4 * size));
+                context.DrawLine(pen, new Point(OriginX + c * size, OriginY + 5 * size), new Point(OriginX + c * size, OriginY + 9 * size));
+            }
+        }
+
+        // 九宫斜线
+        foreach (var (top, side) in new[] { (0, 3), (7, 3) })
+        {
+            context.DrawLine(pen, new Point(OriginX + side * size, OriginY + top * size), new Point(OriginX + (side + 2) * size, OriginY + (top + 2) * size));
+            context.DrawLine(pen, new Point(OriginX + (side + 2) * size, OriginY + top * size), new Point(OriginX + side * size, OriginY + (top + 2) * size));
+        }
+
+        // 楚河汉界
+        var riverType = new Typeface("Microsoft YaHei UI, Microsoft YaHei, SimHei, Segoe UI");
+        DrawCenteredText(context, "楚  河", new Point(OriginX + 2 * size, OriginY + 4.5 * size), size * 0.5, textBrush, riverType);
+        DrawCenteredText(context, "汉  界", new Point(OriginX + 6 * size, OriginY + 4.5 * size), size * 0.5, textBrush, riverType);
+
+        var state = State;
+        if (state is null) return;
+
+        // 3. 高亮层：选中 / 合法点 / 上一步 / 将军 / 复盘三层
+        if (state.LastMove is { } last)
+        {
+            DrawSquare(context, last.From, size, new Pen(textBrush, 2));
+            DrawSquare(context, last.To, size, new Pen(textBrush, 2));
+        }
+        if (state.Selected >= 0) DrawSquare(context, state.Selected, size, new Pen(accentBrush, 3));
+        foreach (var t in state.LegalTargets)
+        {
+            var pos = Position(t, size);
+            context.DrawEllipse(t < 90 && state.Cells[t] != 0 ? null : accentBrush,
+                state.Cells[t] != 0 ? new Pen(accentBrush, 3) : null,
+                pos, size * 0.13, size * 0.13);
+        }
+        foreach (var s in state.ThreatSquares) DrawSquare(context, s, size, new Pen(new SolidColorBrush(Color.Parse("#EF6C00")), 2));
+        foreach (var s in state.SuggestedSquares) DrawEllipseOutline(context, s, size, new SolidColorBrush(Color.Parse("#2E7D32")));
+        if (state.CheckedKing >= 0)
+        {
+            var p = Position(state.CheckedKing, size);
+            context.FillRectangle(new SolidColorBrush(Color.Parse("#33C62828")),
+                new Rect(p.X - size * 0.5, p.Y - size * 0.5, size, size));
+        }
+
+        // 4. 棋子
+        for (var i = 0; i < 90; i++)
+        {
+            var value = state.Cells[i];
+            if (value == 0) continue;
+            var pos = Position(i, size);
+            var r = size * 0.43;
+            var isRed = value > 0;
+            var edge = isRed ? redBrush : blackBrush;
+            context.DrawEllipse(pieceBg, new Pen(edge, 2), pos, r, r);
+            // 红双圈 / 黑单圈
+            if (isRed) context.DrawEllipse(null, new Pen(edge, 1), pos, r - size * 0.08, r - size * 0.08);
+
+            var text = new FormattedText(Piece.NameOf(value), System.Globalization.CultureInfo.CurrentCulture,
+                FlowDirection.LeftToRight, riverType, size * 0.56, edge);
+            context.DrawText(text, new Point(pos.X - text.Width / 2, pos.Y - text.Height / 2));
+        }
+    }
+
+    private static void DrawCenteredText(DrawingContext ctx, string text, Point center, double fontSize, IBrush brush, Typeface typeface)
+    {
+        var ft = new FormattedText(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            typeface, fontSize, brush);
+        ctx.DrawText(ft, new Point(center.X - ft.Width / 2, center.Y - ft.Height / 2));
+    }
+
+    private Point Position(int index, double size)
+        => new(OriginX + Board.ColOf(index) * size, OriginY + Board.RowOf(index) * size);
+
+    private void DrawSquare(DrawingContext ctx, int index, double size, Pen pen)
+    {
+        var p = Position(index, size);
+        ctx.DrawRectangle(null, pen, new Rect(p.X - size * 0.45, p.Y - size * 0.45, size * 0.9, size * 0.9));
+    }
+
+    private void DrawEllipseOutline(DrawingContext ctx, int index, double size, IBrush brush)
+    {
+        var p = Position(index, size);
+        ctx.DrawEllipse(null, new Pen(brush, 2), p, size * 0.43, size * 0.43);
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (State is not { IsInteractive: true }) return;
+        var pos = e.GetPosition(this);
+        var size = CellSize;
+        if (size <= 0) return;
+        var col = (int)Math.Round((pos.X - OriginX) / size);
+        var row = (int)Math.Round((pos.Y - OriginY) / size);
+        if (!Board.InBoard(row, col)) return;
+        var index = Board.Index(row, col);
+        if (Math.Abs(pos.X - (OriginX + col * size)) > size * 0.5 ||
+            Math.Abs(pos.Y - (OriginY + row * size)) > size * 0.5) return;
+        CellClicked?.Invoke(index);
+        e.Handled = true;
+    }
+}

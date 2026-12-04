@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ChineseChess.App.ViewModels"
+             xmlns:views="using:ChineseChess.App.Views"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             x:Class="ChineseChess.App.Views.GameView"
+             x:DataType="vm:GameViewModel">
+    <Grid ColumnDefinitions="*,320" Background="{DynamicResource Background}">
+        <Border Grid.Column="0" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <views:BoardView Width="640" Height="720"
+                             State="{Binding Board}"
+                             CellClicked="{Binding OnCellClicked}" />
+        </Border>
+
+        <Border Grid.Column="1" Padding="20" Background="{DynamicResource Surface}">
+            <StackPanel Spacing="16">
+                <TextBlock Text="{Binding StatusText}" FontSize="24" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Foreground}" />
+                <TextBlock Text="{Binding Hint}" FontSize="14" Foreground="{DynamicResource Danger}"
+                           MinHeight="20" />
+                <Separator />
+                <TextBlock Text="你吃的子" FontSize="14" Foreground="{DynamicResource TextSecondary}" />
+                <TextBlock Text="{Binding CapturedByPlayer}" FontSize="16" TextWrapping="Wrap" />
+                <TextBlock Text="他吃的子" FontSize="14" Foreground="{DynamicResource TextSecondary}" />
+                <TextBlock Text="{Binding CapturedByAi}" FontSize="16" TextWrapping="Wrap" />
+                <Separator />
+                <Button Content="{Binding UndoRemaining, StringFormat='悔棋（剩 {0}）'}"
+                        IsVisible="{Binding CanUndo}"
+                        Command="{Binding RequestUndoCommand}"
+                        HorizontalAlignment="Stretch" />
+                <TextBlock Text="{Binding MoveNumber, StringFormat='第 {0} 手'}" FontSize="16" />
+                <Button Content="⋯" HorizontalAlignment="Right" ToolTip.Tip="更多">
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuItem Header="认输" Command="{Binding ResignCommand}" />
+                            <MenuItem Header="退出对局" Command="{Binding ExitGameCommand}" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <arc:Dialog Grid.ColumnSpan="2" IsOpen="{Binding ShowUndoReason}" Title="为什么要悔这一步？"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="8" Margin="16">
+                <Button Content="我看漏了" Command="{Binding ConfirmUndoCommand}" CommandParameter="1" HorizontalAlignment="Stretch" />
+                <Button Content="我算错了" Command="{Binding ConfirmUndoCommand}" CommandParameter="2" HorizontalAlignment="Stretch" />
+                <Button Content="点错了" Command="{Binding ConfirmUndoCommand}" CommandParameter="3" HorizontalAlignment="Stretch" />
+                <Button Content="算了，不悔了" Command="{Binding CancelUndoCommand}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+        </arc:Dialog>
+    </Grid>
+</UserControl>

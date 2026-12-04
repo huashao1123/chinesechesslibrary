@@ -25,7 +25,8 @@ desktop.ini
 
 # Publish output
 publish/
-*.app
+# 只忽略打包目录里的 .app 包；裸写 *.app 会连 src/ChineseChess.App 源码目录一起忽略掉
+publish/**/*.app
 *.msi
 
 # AI assistant local state

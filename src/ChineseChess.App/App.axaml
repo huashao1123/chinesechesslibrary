@@ -1,0 +1,22 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ChineseChess.App.ViewModels"
+             xmlns:views="using:ChineseChess.App.Views"
+             x:Class="ChineseChess.App.App"
+             RequestedThemeVariant="Light">
+    <Application.Styles>
+        <FluentTheme />
+    </Application.Styles>
+    <Application.DataTemplates>
+        <DataTemplate DataType="{x:Type vm:HomeViewModel}"><views:HomeView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:GameViewModel}"><views:GameView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ReviewPlaceholderViewModel}"><views:ReviewPlaceholderView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ReviewViewModel}"><views:ReviewView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RestViewModel}"><views:RestView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MyGamesViewModel}"><views:MyGamesView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ReplayViewModel}"><views:ReplayPlayer /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PuzzleListViewModel}"><views:PuzzleListView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PuzzleSolveViewModel}"><views:PuzzleSolveView /></DataTemplate>
+    </Application.DataTemplates>
+</Application>

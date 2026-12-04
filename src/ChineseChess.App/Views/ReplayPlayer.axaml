@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ChineseChess.App.ViewModels"
+             xmlns:views="using:ChineseChess.App.Views"
+             x:Class="ChineseChess.App.Views.ReplayPlayer"
+             x:DataType="vm:ReplayViewModel">
+    <Grid RowDefinitions="*,Auto" ColumnDefinitions="*,320">
+        <views:BoardView Grid.Row="0" Grid.Column="0" Width="640" Height="720" State="{Binding Board}" />
+        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="12" Margin="16">
+            <TextBlock Text="{Binding PositionText}" FontSize="18" />
+            <TextBlock Text="默认不显示评估分，只标好棋/一般/失误。" FontSize="14" Foreground="{DynamicResource TextSecondary}" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" Margin="12">
+            <Button Content="上一步" Command="{Binding PreviousCommand}" />
+            <Button Content="播放/暂停" Command="{Binding TogglePlayCommand}" />
+            <Button Content="下一步" Command="{Binding NextCommand}" />
+            <Slider Width="400" Minimum="0" Maximum="{Binding MaxPly}" Value="{Binding CurrentPly}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

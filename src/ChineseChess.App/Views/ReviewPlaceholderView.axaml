@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ChineseChess.App.ViewModels"
+             x:Class="ChineseChess.App.Views.ReviewPlaceholderView"
+             x:DataType="vm:ReviewPlaceholderViewModel">
+    <Grid Background="#D9000000">
+        <Border Background="{DynamicResource Surface}" CornerRadius="12" Width="720" Padding="32"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="24">
+                <TextBlock Text="{Binding Title}" FontSize="24" HorizontalAlignment="Center" />
+                <TextBlock Text="这盘有 3 个地方值得看看（完整复盘下个版本来）" FontSize="14"
+                           Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+                    <Button Content="跳过" Command="{Binding SkipCommand}" />
+                    <Button Content="去休息" Command="{Binding GoRestCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

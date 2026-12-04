@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ChineseChess.App.ViewModels"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             x:Class="ChineseChess.App.Views.HomeView"
+             x:DataType="vm:HomeViewModel">
+    <Grid Margin="48" RowDefinitions="Auto,Auto,*" Background="{DynamicResource Background}">
+        <DockPanel Grid.Row="0" Margin="0,0,0,24">
+            <TextBlock Text="象棋小馆" FontSize="24" FontWeight="SemiBold" DockPanel.Dock="Left" />
+            <TextBlock Text="v1.0" FontSize="14" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" />
+        </DockPanel>
+
+        <Border Grid.Row="1" Background="{DynamicResource Surface}" CornerRadius="12" Padding="24"
+                Height="96" Margin="0,0,0,24">
+            <StackPanel>
+                <Button Content="{Binding MainTitle}" Command="{Binding MainCardCommand}" FontSize="24"
+                        Background="Transparent" BorderThickness="0" Padding="0"
+                        IsEnabled="{Binding DbAvailable}" />
+                <TextBlock Text="{Binding MainSubtitle}" FontSize="14" Foreground="{DynamicResource TextSecondary}" />
+                <TextBlock Text="本地记录不可用：暂时不能开新局、查看棋谱和闯关。" IsVisible="{Binding !DbAvailable}"
+                           Foreground="{DynamicResource Danger}" FontSize="14" />
+                <StackPanel IsVisible="{Binding ShowLevelPicker}" Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+                    <Button Content="小师弟" Command="{Binding PickLevelCommand}" CommandParameter="0" />
+                    <Button Content="同班同学" Command="{Binding PickLevelCommand}" CommandParameter="1" />
+                    <Button Content="大师兄" Command="{Binding PickLevelCommand}" CommandParameter="2" />
+                    <Button Content="小棋王" Command="{Binding PickLevelCommand}" CommandParameter="3" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,*,*" VerticalAlignment="Top">
+            <Button Grid.Column="0" Height="120" Margin="0,0,12,0" Command="{Binding MyGamesCommand}" IsEnabled="{Binding DbAvailable}">
+                <StackPanel><TextBlock Text="我的棋谱" FontSize="18" /><TextBlock Text="下一盘，这里就有记录了。" FontSize="14" /></StackPanel>
+            </Button>
+            <Button Grid.Column="1" Height="120" Margin="12,0" Command="{Binding PuzzlesCommand}" IsEnabled="{Binding DbAvailable}">
+                <StackPanel><TextBlock Text="杀法闯关" FontSize="18" /><TextBlock Text="{Binding PuzzleProgress}" FontSize="14" /></StackPanel>
+            </Button>
+            <Button Grid.Column="2" Height="120" Margin="12,0,0,0" Command="{Binding SettingsCommand}">
+                <StackPanel><TextBlock Text="设置" FontSize="18" /></StackPanel>
+            </Button>
+        </Grid>
+    </Grid>
+</UserControl>
