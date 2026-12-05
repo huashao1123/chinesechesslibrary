@@ -8,7 +8,7 @@ namespace ChineseChess.App.Services;
 /// 当前是不依赖任何外部音频资源的最小可用实现：用系统蜂鸣器按「频率 + 时长」区分提示音。
 /// Windows 走 kernel32.Beep（GUI 进程也可用）；其他平台没有带频率的系统蜂鸣接口，
 /// 只向标准错误输出终端响铃符，多数桌面环境听不到——这些平台上的反馈以界面文字和棋盘标记为准。
-/// 发声在线程池里串行执行，不阻塞界面线程；蜂鸣不可用时静默忽略，不弹错。
+/// 发声在线程池里串行执行，不阻塞界面线程；蜂鸣不可用时写一行诊断日志，不弹错。
 /// </para>
 /// </summary>
 public sealed class SoundService
@@ -16,7 +16,8 @@ public sealed class SoundService
     public enum Cue { Move, Capture, Check, Win, Lose }
 
     /// <summary>当前平台是否有可用的发声通道（仅供诊断 / 测试断言，不代表一定听得到）。</summary>
-    public static bool IsPlatformCapable => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
+    // Linux 分支只向标准错误写响铃符，GUI 进程通常没有终端，不能算作可用发声通道。
+    public static bool IsPlatformCapable => OperatingSystem.IsWindows();
 
     public bool Enabled { get; set; } = true;
 
@@ -52,9 +53,10 @@ public sealed class SoundService
         {
             foreach (var (frequency, duration) in tones) Beep(frequency, duration);
         }
-        catch
+        catch (Exception ex)
         {
-            // 没有蜂鸣器 / 平台不支持：静默，反馈由界面文字与棋盘标记承担。
+            // 没有蜂鸣器 / 平台不支持：留下诊断，反馈仍由界面文字与棋盘标记承担。
+            System.Diagnostics.Debug.WriteLine($"提示音播放失败：{ex.GetType().Name}: {ex.Message}");
         }
         finally
         {
@@ -73,6 +75,7 @@ public sealed class SoundService
         Console.Error.Write('\a');
     }
 
-    [DllImport("kernel32.dll")]
+    [DllImport("kernel32.dll", EntryPoint = "Beep", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool BeepWin32(int dwFreq, int dwDuration);
 }

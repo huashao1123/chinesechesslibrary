@@ -35,13 +35,18 @@ public sealed partial class MainViewModel : ObservableObject
 
     public AppStateMachine Machine { get; } = new();
 
-    public void ShowHome()
+    /// <summary>本次复盘结束后是否会因「首局免休息」而不进休息页（只读，供复盘页按钮文案使用）。</summary>
+    public bool FirstGameRestExempt => _restGuard.IsFirstGameRestExempt;
+
+    /// <param name="notice">一次性提示，用于「首局免休息」等需要解释的场景；普通返回首页传 null。</param>
+    public void ShowHome(string? notice = null)
     {
         Machine.ResetToIdle();
         State = Machine.Current;
         var home = new HomeViewModel(this, _games, _settings, _content, _puzzles);
         home.RefreshPuzzleProgress();   // 从闯关 / 解题页返回时重新读取进度
-        Current = home;
+        if (!string.IsNullOrEmpty(notice)) home.Notice = notice;
+        SetCurrent(home);
     }
 
     public void ShowRest()
@@ -52,7 +57,7 @@ public sealed partial class MainViewModel : ObservableObject
             Machine.TransitionTo(AppState.Resting);
         }
         State = Machine.Current;
-        Current = new RestViewModel(this, _restGuard, _games, _settings, _content);
+        SetCurrent(new RestViewModel(this, _restGuard, _games, _settings, _content));
     }
 
     /// <summary>开始新局：仅 Idle 可以（硬锁）。</summary>
@@ -66,7 +71,7 @@ public sealed partial class MainViewModel : ObservableObject
         var session = GameSession.StartNew(Guid.NewGuid(), AiLevel.FromIndex(levelIndex), side, DateTime.UtcNow);
         _games.Create(session.ToGameRecord(AiLevel.FromIndex(levelIndex).Name));
 
-        Current = new GameViewModel(this, session, _engine, _games, _settings, _content, _sound);
+        SetCurrent(new GameViewModel(this, session, _engine, _games, _settings, _content, _sound));
     }
 
     /// <summary>从 S1 恢复未完成对局。</summary>
@@ -96,7 +101,7 @@ public sealed partial class MainViewModel : ObservableObject
         var record = session.ToGameRecord(session.Level.Name);
         _games.Finish(record);
 
-        Current = new ReviewViewModel(this, record, _games, _content);
+        SetCurrent(new ReviewViewModel(this, record, _games, _content));
     }
 
     /// <summary>复盘结束（含跳过）→ 休息。</summary>
@@ -122,31 +127,40 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         var total = _settings.GetInt("rest_seconds", 600);
+        // Start() 内部会把 FirstGameDone 置 true，所以必须先读取是否属于「首局免休息」。
+        var firstGameExempt = _restGuard.IsFirstGameRestExempt;
         var resting = _restGuard.Start(total);
         if (resting) ShowRest();
-        else ShowHome();
+        else
+        {
+            // 首局免休息时给一次性说明，避免用户以为「说好的休息页没出现」。
+            var notice = firstGameExempt
+                ? "第一局辛苦啦！这一局不用休息，从下一局开始我们会在每局之后提醒你歇一会儿。"
+                : null;
+            ShowHome(notice);
+        }
     }
 
     public void ShowSettings()
-        => Current = new SettingsViewModel(this, _settings, _content, _db, _sound);
+        => SetCurrent(new SettingsViewModel(this, _settings, _content, _db, _sound));
 
     public void ShowMyGames()
     {
         if (!App.DbAvailable) { ShowHome(); return; }
-        Current = new MyGamesViewModel(this, _games, _content);
+        SetCurrent(new MyGamesViewModel(this, _games, _content));
     }
 
     public void ShowReplay(GameRecord record)
-        => Current = new ReplayViewModel(this, record);
+        => SetCurrent(new ReplayViewModel(this, record));
 
     public void ShowPuzzles()
     {
         if (!App.DbAvailable) { ShowHome(); return; }
-        Current = new PuzzleListViewModel(this, _content, _puzzles);
+        SetCurrent(new PuzzleListViewModel(this, _content, _puzzles));
     }
 
     public void ShowPuzzleSolve(string id, (string Fen, int SideToMove, int MateIn, string Solution) puzzle)
-        => Current = new PuzzleSolveViewModel(this, id, puzzle, _puzzles, _sound);
+        => SetCurrent(new PuzzleSolveViewModel(this, id, puzzle, _puzzles, _sound));
 
     private static Side ParseSide(string value) => value switch
     {
@@ -155,5 +169,16 @@ public sealed partial class MainViewModel : ObservableObject
         _ => Side.Red
     };
 
-    public void Dispose() { }
+    internal void SetCurrent(ViewModelBase next)
+    {
+        if (ReferenceEquals(Current, next)) return;
+        Current?.Dispose();
+        Current = next;
+    }
+
+    public void Dispose()
+    {
+        Current?.Dispose();
+        Current = null;
+    }
 }

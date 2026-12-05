@@ -135,7 +135,7 @@ public sealed partial class GameRepository
         if (!reader.Read()) return null;
 
         var id = reader.GetString(0);
-        var started = DateTime.Parse(reader.GetString(1));
+        var started = TimeText.ParseUtcRoundtrip(reader.GetString(1));
         var levelIndex = reader.GetInt32(2) - 1;
         var side = (Side)reader.GetInt32(3);
         var level = AiLevel.FromIndex(levelIndex);
@@ -165,7 +165,7 @@ public sealed partial class GameRepository
         cmd3.Parameters.AddWithValue("$gid", id);
         using var reader3 = cmd3.ExecuteReader();
         while (reader3.Read())
-            undos.Add(new UndoEvent(reader3.GetInt32(0), UndoReasons.Parse(reader3.GetString(1)), DateTime.Parse(reader3.GetString(2))));
+            undos.Add(new UndoEvent(reader3.GetInt32(0), UndoReasons.Parse(reader3.GetString(1)), TimeText.ParseUtcRoundtrip(reader3.GetString(2))));
 
         return new GameRecord
         {
@@ -198,7 +198,7 @@ public sealed partial class GameRepository
             list.Add(new GameRecord
             {
                 Id = Guid.Parse(reader.GetString(0)),
-                StartedAtUtc = DateTime.Parse(reader.GetString(1)),
+                StartedAtUtc = TimeText.ParseUtcRoundtrip(reader.GetString(1)),
                 AiLevelIndex = reader.GetInt32(2) - 1,
                 AiLevelName = AiLevel.FromIndex(reader.GetInt32(2) - 1).Name,
                 PlayerSide = (Side)reader.GetInt32(3),

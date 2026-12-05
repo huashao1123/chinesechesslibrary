@@ -21,6 +21,13 @@ public sealed partial class HomeViewModel : ViewModelBase
     [ObservableProperty] private bool _showLevelPicker;
     [ObservableProperty] private bool _dbAvailable = App.DbAvailable;
     [ObservableProperty] private string _puzzleProgress = "";
+    /// <summary>一次性提示（如「首局免休息」说明），进入首页时由 MainViewModel 设置。</summary>
+    [ObservableProperty] private string _notice = "";
+
+    /// <summary>是否显示提示条（与 Notice 同步刷新绑定）。</summary>
+    public bool HasNotice => !string.IsNullOrEmpty(Notice);
+
+    partial void OnNoticeChanged(string value) => OnPropertyChanged(nameof(HasNotice));
 
     public IReadOnlyList<string> LevelNames => AiLevel.All.Select(l => l.Name).ToArray();
     public IReadOnlyList<string> LevelSubtitles => ["刚学棋，会漏看", "和你差不多", "有点强，要认真想", "很强，输了不丢人"];

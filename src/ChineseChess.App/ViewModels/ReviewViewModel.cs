@@ -37,6 +37,10 @@ public sealed partial class ReviewViewModel : ViewModelBase
     [ObservableProperty] private int _retryCount;
     [ObservableProperty] private BoardRenderState _board = new();
     [ObservableProperty] private bool _isAnalyzing = true;
+
+    /// <summary>第一局免休息时按钮不能写「去休息」，否则点了却回首页会让人以为休息页没出现。</summary>
+    public string RestButtonText => _main.FirstGameRestExempt ? "看完了，回首页" : "看完了，去休息";
+
     public bool IsScreen1 => Screen == 1;
     public bool IsScreen2 => Screen == 2;
     public bool IsScreen3 => Screen == 3;

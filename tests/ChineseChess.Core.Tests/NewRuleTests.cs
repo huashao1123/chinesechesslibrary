@@ -195,6 +195,29 @@ public sealed class NewRuleTests
 
     // ---------- 休息守卫 ----------
     [TestMethod]
+    public void RestGuard_FirstGameRestExemptFlag_TracksStartWithoutSideEffect()
+    {
+        var store = new FakeRestStore();
+        var guard = new RestGuard(new FakeClock(), store);
+
+        // 首局：标志为 true，且反复读取不改变状态（无副作用）。
+        Assert.IsTrue(guard.IsFirstGameRestExempt);
+        Assert.IsTrue(guard.IsFirstGameRestExempt);
+        Assert.IsFalse(guard.IsResting);
+        Assert.IsFalse(store.Load().FirstGameDone, "读取标志本身不能把首局标记消费掉");
+
+        // Start() 消费首局免休息后，标志应变为 false。
+        Assert.IsFalse(guard.Start(600), "首局免休息");
+        Assert.IsFalse(guard.IsFirstGameRestExempt);
+        Assert.IsTrue(store.Load().FirstGameDone);
+
+        // 第二局起正常进入休息。
+        Assert.IsTrue(guard.Start(600));
+        Assert.IsFalse(guard.IsFirstGameRestExempt);
+        Assert.IsTrue(guard.IsResting);
+    }
+
+    [TestMethod]
     public void RestGuard_FirstGameFreeAndBlocked()
     {
         var store = new FakeRestStore();

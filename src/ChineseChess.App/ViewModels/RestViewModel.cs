@@ -13,8 +13,11 @@ public sealed partial class RestViewModel : ViewModelBase
     private readonly RestGuard _guard;
     private readonly GameRepository _games;
     private readonly DispatcherTimer _timer;
+    private CancellationTokenSource? _returnHomeCts;
+    private bool _disposed;
 
-    [ObservableProperty] private string _countdown = "10:00";
+    [ObservableProperty] private string _countdown = "";
+    [ObservableProperty] private string _countdownHint = "";
     [ObservableProperty] private string _message = "歇会儿。看看你上次怎么赢的。";
     [ObservableProperty] private IReadOnlyList<string> _recentGames = [];
 
@@ -33,22 +36,60 @@ public sealed partial class RestViewModel : ViewModelBase
         _timer.Tick += (_, _) =>
         {
             var remaining = guard.Tick();
-            Countdown = $"{remaining / 60_000:00}:{remaining / 1000 % 60:00}";
+            ShowCountdown(remaining);
             if (remaining <= 0)
             {
                 _timer.Stop();
-                Countdown = "可以了";
+                _returnHomeCts?.Dispose();
+                var cts = new CancellationTokenSource();
+                _returnHomeCts = cts;
                 _ = Task.Run(async () =>
                 {
-                    await Task.Delay(1000);
-                    Dispatcher.UIThread.Post(() => _main.ShowHome());
+                    try
+                    {
+                        await Task.Delay(1000, cts.Token);
+                        Dispatcher.UIThread.Post(() => { if (!_disposed) _main.ShowHome(); });
+                    }
+                    catch (OperationCanceledException) { }
                 });
             }
         };
         _timer.Start();
-        var initial = guard.Tick();
-        Countdown = $"{initial / 60_000:00}:{initial / 1000 % 60:00}";
+        ShowCountdown(guard.Tick());
     }
 
-    public override void Dispose() => _timer.Stop();
+    /// <summary>同时刷新顶部的大号数字和下方的中文说明，两者始终对应同一个剩余时间。</summary>
+    private void ShowCountdown(long remainingMs)
+    {
+        Countdown = FormatClock(remainingMs);
+        CountdownHint = FormatHint(remainingMs);
+    }
+
+    /// <summary>剩余时间 → 大号数字 MM:SS（不足一秒按一秒向上取整）：10:00 / 09:59 / 00:00。</summary>
+    internal static string FormatClock(long remainingMs)
+    {
+        var totalSeconds = Math.Max(0, remainingMs + 999) / 1000;
+        return $"{totalSeconds / 60:00}:{totalSeconds % 60:00}";
+    }
+
+    /// <summary>剩余时间 → 给孩子看的中文说明，保留「分 / 秒」单位，不催促。</summary>
+    internal static string FormatHint(long remainingMs)
+    {
+        if (remainingMs <= 0) return "可以了，继续下棋吧";
+        var totalSeconds = (remainingMs + 999) / 1000;
+        var duration = totalSeconds >= 60
+            ? $"还要休息 {totalSeconds / 60} 分 {totalSeconds % 60} 秒"
+            : $"还要休息 {totalSeconds} 秒";
+        return $"{duration}，时间到了就能继续下棋";
+    }
+
+    public override void Dispose()
+    {
+        _disposed = true;
+        _timer.Stop();
+        _returnHomeCts?.Cancel();
+        _returnHomeCts?.Dispose();
+        _returnHomeCts = null;
+        base.Dispose();
+    }
 }

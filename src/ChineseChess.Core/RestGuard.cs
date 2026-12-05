@@ -42,6 +42,12 @@ public sealed class RestGuard
     /// <summary>当前是否处于休息中（读盘，供启动判断）。</summary>
     public bool IsResting => _store.Load().IsResting;
 
+    /// <summary>
+    /// 下一次调用 <see cref="Start"/> 是否会因「首局免休息」而跳过休息页。
+    /// 只读、无副作用，供 UI 在复盘页/首页提前给出说明，避免用户以为休息页没出现。
+    /// </summary>
+    public bool IsFirstGameRestExempt => !_store.Load().FirstGameDone;
+
     /// <summary>剩余毫秒。每 30 s 或退出前调用 Checkpoint 落盘。</summary>
     public long Tick()
     {

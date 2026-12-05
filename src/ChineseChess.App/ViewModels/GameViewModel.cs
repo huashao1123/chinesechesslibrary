@@ -19,6 +19,8 @@ public sealed partial class GameViewModel : ViewModelBase
     private readonly ContentProvider _content;
     private readonly SoundService _sound;
     private CancellationTokenSource? _aiCts;
+    private CancellationTokenSource? _slowCts;
+    private bool _disposed;
     // 将军提示去重：只在「未被将 → 被将」的那一刻响一次，反复刷新棋盘不会重复响。
     private CheckAlertTracker _checkAlert;
 
@@ -162,8 +164,10 @@ public sealed partial class GameViewModel : ViewModelBase
         CanUndo = false;
         StatusText = "他正在想…";
 
-        // 3 秒后提示「他想了很久…」，第 5 秒取消并走当前最优。
+        // 3 秒后提示「他想了很久…」；用同一个 CTS 配对取消与释放。
+        _slowCts?.Dispose();
         var slowCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+        _slowCts = slowCts;
         _ = Task.Run(async () =>
         {
             await Task.Delay(3000, slowCts.Token).ContinueWith(_ => { });
@@ -175,7 +179,7 @@ public sealed partial class GameViewModel : ViewModelBase
         {
             var snapshot = _session.Board.Clone();
             var result = await _engine.FindBestMoveAsync(snapshot, _session.SideToMove, _session.Level, cts.Token);
-            if (!cts.IsCancellationRequested && result.BestMove != default)
+            if (!_disposed && !cts.IsCancellationRequested && result.BestMove != default)
             {
                 var legal = new List<Move>(64);
                 MoveGenerator.GenerateLegalMoves(_session.Board, _session.SideToMove, legal);
@@ -273,5 +277,15 @@ public sealed partial class GameViewModel : ViewModelBase
         else _main.ShowHome();
     }
 
-    public override void Dispose() { _aiCts?.Cancel(); _aiCts?.Dispose(); }
+    public override void Dispose()
+    {
+        _disposed = true;
+        _aiCts?.Cancel();
+        _slowCts?.Cancel();
+        _aiCts?.Dispose();
+        _slowCts?.Dispose();
+        _aiCts = null;
+        _slowCts = null;
+        base.Dispose();
+    }
 }

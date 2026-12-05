@@ -25,6 +25,7 @@ public sealed partial class ReplayViewModel : ViewModelBase
         _cursor = new ReplayCursor(record.Moves);
         MaxPly = record.Moves.Count;
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(600), DispatcherPriority.Normal, OnTick);
+        _cursor.Pause();
         Refresh();
     }
 

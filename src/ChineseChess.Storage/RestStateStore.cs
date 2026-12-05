@@ -27,7 +27,7 @@ public sealed class RestStateStore : IRestStateStore
             RemainingMs = reader.GetInt64(1),
             IsResting = reader.GetInt32(2) != 0,
             MonotonicAnchor = reader.GetInt64(3),
-            WallAnchorUtc = reader.IsDBNull(4) ? null : DateTime.Parse(reader.GetString(4)),
+            WallAnchorUtc = reader.IsDBNull(4) ? null : TimeText.ParseUtcRoundtrip(reader.GetString(4)),
             FirstGameDone = reader.GetInt32(5) != 0
         };
     }

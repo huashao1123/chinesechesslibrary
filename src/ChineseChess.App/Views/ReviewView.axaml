@@ -45,7 +45,7 @@
                     </StackPanel>
                 </Grid>
 
-                <Button Content="看完了，去休息" Command="{Binding GoRestCommand}" HorizontalAlignment="Right" />
+                <Button Content="{Binding RestButtonText}" Command="{Binding GoRestCommand}" HorizontalAlignment="Right" />
             </StackPanel>
         </Border>
     </Grid>

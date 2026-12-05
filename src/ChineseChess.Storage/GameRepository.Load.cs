@@ -51,14 +51,14 @@ public sealed partial class GameRepository
             using var r3 = cmd3.ExecuteReader();
             while (r3.Read())
                 undos.Add(new UndoEvent(
-                    r3.GetInt32(0), UndoReasons.Parse(r3.GetString(1)), DateTime.Parse(r3.GetString(2))));
+                    r3.GetInt32(0), UndoReasons.Parse(r3.GetString(1)), TimeText.ParseUtcRoundtrip(r3.GetString(2))));
         }
 
         return new GameRecord
         {
             Id = gameId,
-            StartedAtUtc = DateTime.Parse(reader.GetString(0)),
-            EndedAtUtc = reader.IsDBNull(1) ? null : DateTime.Parse(reader.GetString(1)),
+            StartedAtUtc = TimeText.ParseUtcRoundtrip(reader.GetString(0)),
+            EndedAtUtc = reader.IsDBNull(1) ? null : TimeText.ParseUtcRoundtrip(reader.GetString(1)),
             AiLevelIndex = levelIndex,
             AiLevelName = level.Name,
             PlayerSide = (Side)reader.GetInt32(3),

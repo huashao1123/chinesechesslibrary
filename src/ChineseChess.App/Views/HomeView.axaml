@@ -4,13 +4,19 @@
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              x:Class="ChineseChess.App.Views.HomeView"
              x:DataType="vm:HomeViewModel">
-    <Grid Margin="48" RowDefinitions="Auto,Auto,*" Background="{DynamicResource Background}">
+    <Grid Margin="48" RowDefinitions="Auto,Auto,Auto,*" Background="{DynamicResource Background}">
         <DockPanel Grid.Row="0" Margin="0,0,0,24">
             <TextBlock Text="象棋小馆" FontSize="24" FontWeight="SemiBold" DockPanel.Dock="Left" />
             <TextBlock Text="v1.0" FontSize="14" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" />
         </DockPanel>
 
-        <Border Grid.Row="1" Background="{DynamicResource Surface}" CornerRadius="12" Padding="24"
+        <Border Grid.Row="1" IsVisible="{Binding HasNotice}"
+                Background="{DynamicResource Surface}" CornerRadius="8" Padding="16" Margin="0,0,0,16">
+            <TextBlock Text="{Binding Notice}" FontSize="15" TextWrapping="Wrap"
+                       Foreground="{DynamicResource Foreground}" />
+        </Border>
+
+        <Border Grid.Row="2" Background="{DynamicResource Surface}" CornerRadius="12" Padding="24"
                 Height="96" Margin="0,0,0,24">
             <StackPanel>
                 <Button Content="{Binding MainTitle}" Command="{Binding MainCardCommand}" FontSize="24"
@@ -28,7 +34,7 @@
             </StackPanel>
         </Border>
 
-        <Grid Grid.Row="2" ColumnDefinitions="*,*,*" VerticalAlignment="Top">
+        <Grid Grid.Row="3" ColumnDefinitions="*,*,*" VerticalAlignment="Top">
             <Button Grid.Column="0" Height="120" Margin="0,0,12,0" Command="{Binding MyGamesCommand}" IsEnabled="{Binding DbAvailable}">
                 <StackPanel><TextBlock Text="我的棋谱" FontSize="18" /><TextBlock Text="下一盘，这里就有记录了。" FontSize="14" /></StackPanel>
             </Button>
