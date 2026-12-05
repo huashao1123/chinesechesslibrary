@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ChineseChess.App.Services;
+using ChineseChess.Core;
 using ChineseChess.Storage;
 
 namespace ChineseChess.App.ViewModels;
@@ -13,7 +14,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly ContentProvider _content;
     private readonly Db _db;
     private readonly SoundService _sound;
+    private readonly CloseBehaviorService _closeBehavior;
 
+    [ObservableProperty] private string _closeBehaviorText = "每次询问";
     [ObservableProperty] private int _restMinutes;
     [ObservableProperty] private bool _soundEnabled;
     [ObservableProperty] private bool _autoDifficulty;
@@ -22,17 +25,32 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public IReadOnlyList<string> SideOptions => ["red", "black", "random"];
 
-    public SettingsViewModel(MainViewModel main, SettingsRepository settings, ContentProvider content, Db db, SoundService sound)
+    public SettingsViewModel(MainViewModel main, SettingsRepository settings, ContentProvider content, Db db,
+        SoundService sound, CloseBehaviorService closeBehavior)
     {
         _main = main;
         _settings = settings;
         _content = content;
         _db = db;
         _sound = sound;
+        _closeBehavior = closeBehavior;
         _restMinutes = settings.GetInt("rest_seconds", 600) / 60;
         _soundEnabled = settings.GetBool("sound_enabled", true);
         _autoDifficulty = settings.GetBool("auto_difficulty", true);
         _playerSide = settings.Get("player_side", "red");
+        _closeBehaviorText = closeBehavior.CurrentLabel;
+    }
+
+    /// <summary>关闭窗口行为：ask / exit / tray。写库后立刻回显，下一次关窗就按新值走。</summary>
+    [RelayCommand]
+    private void ChangeCloseBehavior(string value)
+    {
+        var behavior = CloseBehaviorPolicy.Parse(value);
+        Status = _closeBehavior.Set(behavior)
+            ? $"关窗时：{CloseBehaviorPolicy.ToLabel(behavior)}"
+            : "设置没存下来，请稍后再试";
+        if (behavior == CloseBehavior.Ask || Status.StartsWith("关窗时"))
+            CloseBehaviorText = _closeBehavior.CurrentLabel;
     }
 
     [RelayCommand]

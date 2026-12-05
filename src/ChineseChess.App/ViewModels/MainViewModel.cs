@@ -17,6 +17,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly EngineService _engine;
     private readonly SoundService _sound;
     private readonly PuzzleRepository _puzzles;
+    private readonly CloseBehaviorService _closeBehavior;
 
     [ObservableProperty] private ViewModelBase? _current;
     [ObservableProperty] private AppState _state = AppState.Idle;
@@ -31,6 +32,7 @@ public sealed partial class MainViewModel : ObservableObject
         _engine = new EngineService();
         _sound = new SoundService { Enabled = settings.GetBool("sound_enabled", true) };
         _puzzles = new PuzzleRepository(db);
+        _closeBehavior = new CloseBehaviorService(settings);
     }
 
     public AppStateMachine Machine { get; } = new();
@@ -142,7 +144,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public void ShowSettings()
-        => SetCurrent(new SettingsViewModel(this, _settings, _content, _db, _sound));
+        => SetCurrent(new SettingsViewModel(this, _settings, _content, _db, _sound, _closeBehavior));
 
     public void ShowMyGames()
     {

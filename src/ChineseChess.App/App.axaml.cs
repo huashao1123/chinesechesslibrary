@@ -16,6 +16,67 @@ public partial class App : Application
     public static MainViewModel Main { get; private set; } = null!;
     public static bool DbAvailable { get; private set; }
     public static RestGuard RestGuard { get; private set; } = null!;
+    public static CloseBehaviorService CloseBehavior { get; private set; } = null!;
+
+    /// <summary>托盘图标；仅在桌面生命周期里创建。窗口隐藏到托盘后才可见。</summary>
+    private static Avalonia.Controls.TrayIcon? Tray { get; set; }
+
+    /// <summary>已决定退出：关窗确认弹窗与托盘退出都置位，避免 Shutdown 时重复询问。</summary>
+    public static bool Exiting { get; private set; }
+
+    /// <summary>统一退出入口：必须走 Shutdown，才能触发 desktop.Exit 里的 Checkpoint / Dispose。</summary>
+    public static void RequestExit()
+    {
+        if (Exiting) return;
+        Exiting = true;
+        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+    }
+
+    /// <summary>从托盘恢复窗口。</summary>
+    public static void RestoreWindow()
+    {
+        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
+        if (desktop.MainWindow is not { } window) return;
+        window.Show();
+        window.ShowInTaskbar = true;
+        window.Activate();
+        if (Tray is not null) Tray.IsVisible = false;
+    }
+
+    /// <summary>窗口隐藏到托盘时显示托盘图标。</summary>
+    public static bool ShowTray()
+    {
+        LogTray("ShowTray called");
+        if (Tray is null)
+        {
+            LogTray("FAILED: tray icon was never created");
+            return false;
+        }
+        try
+        {
+            Tray.IsVisible = true;
+            LogTray("OK: tray icon set visible");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LogTray($"FAILED: {ex.GetType().Name}: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>托盘问题的诊断日志：写文件而不是弹窗，避免打扰孩子；排查时可拿来定位。</summary>
+    internal static void LogTray(string message)
+    {
+        try
+        {
+            var dir = Db.DatabaseDirectory;
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "tray-diagnostics.log"),
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}");
+        }
+        catch { /* 日志失败不影响主流程 */ }
+    }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -42,6 +103,7 @@ public partial class App : Application
 
         Content ??= new ContentProvider();
         var settings = new SettingsRepository(Db);
+        CloseBehavior = new CloseBehaviorService(settings);
         var restStore = new RestStateStore(Db);
         RestGuard = new RestGuard(new SystemClock(), restStore);
         RestGuard.ResumeOnStartup();
@@ -51,8 +113,13 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // 托盘图标在 App.axaml 的 TrayIcon.Icons 里声明；DataContext 提供它的菜单命令。
+            DataContext = new TrayActions();
             var window = new MainWindow { DataContext = main };
             desktop.MainWindow = window;
+            Tray = Avalonia.Controls.TrayIcon.GetIcons(this)?
+                .OfType<Avalonia.Controls.TrayIcon>().FirstOrDefault();
+            LogTray(Tray is null ? "FAILED: XAML tray icon not found" : "OK: XAML tray icon found");
 
             // 休息未结束：不渲染首页，直接进 S4。
             if (RestGuard.IsResting) main.ShowRest();
@@ -62,9 +129,22 @@ public partial class App : Application
             {
                 RestGuard.Checkpoint();
                 main.Dispose();
+                Tray?.Dispose();
+                Tray = null;
             };
         }
 
         base.OnFrameworkInitializationCompleted();
     }
+
+}
+
+/// <summary>托盘图标的菜单命令；只挂在 Application.DataContext 上，不干扰各页 ViewModel。</summary>
+public sealed class TrayActions
+{
+    public System.Windows.Input.ICommand RestoreWindowCommand { get; } =
+        new CommunityToolkit.Mvvm.Input.RelayCommand(App.RestoreWindow);
+
+    public System.Windows.Input.ICommand ExitCommand { get; } =
+        new CommunityToolkit.Mvvm.Input.RelayCommand(App.RequestExit);
 }

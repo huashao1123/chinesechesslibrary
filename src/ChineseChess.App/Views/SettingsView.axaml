@@ -12,6 +12,13 @@
             <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="10"><TextBlock Text="10 分钟" /></arc:HoldToConfirm>
             <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="15"><TextBlock Text="15 分钟" /></arc:HoldToConfirm>
         </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="关闭窗口时" Width="260" VerticalAlignment="Center" />
+            <Button Content="每次询问" Command="{Binding ChangeCloseBehaviorCommand}" CommandParameter="ask" />
+            <Button Content="直接退出" Command="{Binding ChangeCloseBehaviorCommand}" CommandParameter="exit" />
+            <Button Content="最小化到托盘" Command="{Binding ChangeCloseBehaviorCommand}" CommandParameter="tray" />
+            <TextBlock Text="{Binding CloseBehaviorText}" FontSize="14" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+        </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="音效" Width="260" /><CheckBox IsChecked="{Binding SoundEnabled}" Command="{Binding ToggleSoundCommand}" /></StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="自动调整难度" Width="260" /><CheckBox IsChecked="{Binding AutoDifficulty}" Command="{Binding ToggleAutoDifficultyCommand}" /><TextBlock Text="连赢会升一档，连输会降一档" FontSize="14" Foreground="{DynamicResource TextSecondary}" /></StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="我下哪一方" Width="260" /><Button Content="红" Command="{Binding ChangeSideCommand}" CommandParameter="red" /><Button Content="黑" Command="{Binding ChangeSideCommand}" CommandParameter="black" /><Button Content="随机" Command="{Binding ChangeSideCommand}" CommandParameter="random" /></StackPanel>

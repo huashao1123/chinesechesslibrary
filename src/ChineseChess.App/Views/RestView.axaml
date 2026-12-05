@@ -11,7 +11,7 @@
         <TextBlock Grid.Row="1" Text="{Binding CountdownHint}" FontSize="18"
                    Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" Margin="0,0,0,12" />
         <TextBlock Grid.Row="2" Text="{Binding Message}" FontSize="18" HorizontalAlignment="Center" Margin="0,0,0,32" />
-        <Border Grid.Row="2" Background="{DynamicResource Surface}" CornerRadius="12" Margin="120,0" Padding="16">
+        <Border Grid.Row="3" Background="{DynamicResource Surface}" CornerRadius="12" Margin="120,0" Padding="16">
             <ListBox ItemsSource="{Binding RecentGames}" Background="Transparent" />
         </Border>
         <TextBlock Grid.Row="4" Text="没有关闭按钮，也没有跳过按钮。" FontSize="14"

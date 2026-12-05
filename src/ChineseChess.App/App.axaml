@@ -2,11 +2,27 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ChineseChess.App.ViewModels"
              xmlns:views="using:ChineseChess.App.Views"
+             xmlns:app="using:ChineseChess.App"
              x:Class="ChineseChess.App.App"
+             x:DataType="app:TrayActions"
              RequestedThemeVariant="Light">
     <Application.Styles>
         <FluentTheme />
     </Application.Styles>
+    <!-- 托盘图标必须声明在 Application 级别（TrayIcon.Icons），运行时才 new 一个不会注册进系统托盘。 -->
+    <TrayIcon.Icons>
+        <TrayIcons>
+            <TrayIcon Icon="/Assets/tray.ico" ToolTipText="象棋小馆"
+                      IsVisible="False" Command="{Binding RestoreWindowCommand}">
+                <TrayIcon.Menu>
+                    <NativeMenu>
+                        <NativeMenuItem Header="打开窗口" Command="{Binding RestoreWindowCommand}" />
+                        <NativeMenuItem Header="退出" Command="{Binding ExitCommand}" />
+                    </NativeMenu>
+                </TrayIcon.Menu>
+            </TrayIcon>
+        </TrayIcons>
+    </TrayIcon.Icons>
     <Application.DataTemplates>
         <DataTemplate DataType="{x:Type vm:HomeViewModel}"><views:HomeView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:GameViewModel}"><views:GameView /></DataTemplate>
