@@ -34,11 +34,16 @@ public partial class App : Application
         (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
     }
 
-    /// <summary>从托盘恢复窗口。</summary>
+    /// <summary>
+    /// 恢复并显示主窗口：无论它是最小化、隐藏到托盘，还是被其他窗口遮挡。
+    /// 托盘菜单与第二实例唤回都走这里，保证行为一致。
+    /// </summary>
     public static void RestoreWindow()
     {
         if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
         if (desktop.MainWindow is not { } window) return;
+        if (window.WindowState == Avalonia.Controls.WindowState.Minimized)
+            window.WindowState = Avalonia.Controls.WindowState.Normal;
         window.Show();
         window.ShowInTaskbar = true;
         window.Activate();

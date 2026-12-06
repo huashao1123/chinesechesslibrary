@@ -93,6 +93,25 @@ public sealed partial class MainViewModel : ObservableObject
         Current = new GameViewModel(this, session, _engine, _games, _settings, _content, _sound);
     }
 
+    private const int RestAfterGames = 10;
+    private const int RestAfterSeconds = 45 * 60;
+    private const int RestDurationSeconds = 10 * 60;
+
+    /// <summary>
+    /// 本次复盘结束后是否会进入休息（供复盘页按钮文案使用），与 EndReview 同一套阈值口径。
+    /// 纯查询，不改状态。
+    /// </summary>
+    public bool WillRestAfterReview(Guid gameId)
+    {
+        if (_restGuard.IsFirstGameRestExempt) return false;
+        var games = _settings.GetInt("rest_session_games", 0) + 1;
+        var seconds = _settings.GetInt("rest_session_seconds", 0);
+        var record = _games.Load(gameId);
+        if (record is not null)
+            seconds += (int)Math.Clamp((DateTime.UtcNow - record.StartedAtUtc).TotalSeconds, 0, RestAfterSeconds);
+        return games >= RestAfterGames || seconds >= RestAfterSeconds;
+    }
+
     /// <summary>
     /// 终局：只落库，不立刻跳页——让对局页先显示胜负结算遮罩。
     /// 状态机保持在 Playing；用户点「看复盘」时才由 <see cref="ShowReview"/> 转到 Reviewing。
@@ -159,18 +178,15 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
 
-        const int gamesLimit = 10;
-        const int secondsLimit = 45 * 60;
-        const int restSeconds = 10 * 60;
-        var needRest = !firstGameExempt && (games >= gamesLimit || seconds >= secondsLimit);
+        var needRest = !firstGameExempt && (games >= RestAfterGames || seconds >= RestAfterSeconds);
 
         if (needRest)
         {
             // 开始休息即清零计数，休息结束后重新累计。
             _settings.SetInt("rest_session_games", 0);
             _settings.SetInt("rest_session_seconds", 0);
-            _settings.SetInt("rest_seconds", restSeconds);
-            _restGuard.Start(restSeconds);
+            _settings.SetInt("rest_seconds", RestDurationSeconds);
+            _restGuard.Start(RestDurationSeconds);
             ShowRest();
         }
         else

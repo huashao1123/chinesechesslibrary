@@ -50,8 +50,6 @@ public partial class MainWindow : Window
             if (!App.ShowTray()) return;
             Hide();
             ShowInTaskbar = false;
-            // 托盘图标常被 Windows 收进「^」隐藏区；给一次明确提示，并提供「回到窗口」兜底。
-            new Views.TrayHintWindow().Show();
         }
         finally
         {

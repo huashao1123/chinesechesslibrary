@@ -9,6 +9,9 @@ using ChineseChess.Storage;
 
 namespace ChineseChess.App.ViewModels;
 
+/// <summary>复盘第一屏的失误列表项：索引用于点选，显示文本单独存。</summary>
+public sealed record ReviewPointItem(int Index, string Display);
+
 /// <summary>S3 复盘三屏：看哪里 → 为什么 → 重下一次。覆盖在 S2 上，不跳页。</summary>
 public sealed partial class ReviewViewModel : ViewModelBase
 {
@@ -29,7 +32,7 @@ public sealed partial class ReviewViewModel : ViewModelBase
 
     [ObservableProperty] private int _screen = 1;
     [ObservableProperty] private string _title = "正在看这盘棋…";
-    [ObservableProperty] private IReadOnlyList<string> _pointLines = [];
+    [ObservableProperty] private IReadOnlyList<ReviewPointItem> _pointLines = [];
     [ObservableProperty] private string _tipTitle = "";
     [ObservableProperty] private string _tipBody = "";
     [ObservableProperty] private string _tipNext = "";
@@ -37,9 +40,16 @@ public sealed partial class ReviewViewModel : ViewModelBase
     [ObservableProperty] private int _retryCount;
     [ObservableProperty] private BoardRenderState _board = new();
     [ObservableProperty] private bool _isAnalyzing = true;
+    /// <summary>第一屏当前选中的失误点下标，决定「看看为什么」显示哪一手。</summary>
+    [ObservableProperty] private int _selectedPointIndex;
 
-    /// <summary>第一局免休息时按钮不能写「去休息」，否则点了却回首页会让人以为休息页没出现。</summary>
-    public string RestButtonText => _main.FirstGameRestExempt ? "看完了，回首页" : "看完了，去休息";
+    /// <summary>
+    /// 按钮文案必须与 EndReview 的真实去向一致：达到休息阈值才写「去休息」，
+    /// 否则写「回首页」，避免点了却没出现休息页让人困惑。
+    /// </summary>
+    public string RestButtonText => _main.WillRestAfterReview(_gameId)
+        ? "看完了，去休息 10 分钟"
+        : "看完了，回首页";
 
     public bool IsScreen1 => Screen == 1;
     public bool IsScreen2 => Screen == 2;
@@ -81,7 +91,10 @@ public sealed partial class ReviewViewModel : ViewModelBase
         IsAnalyzing = false;
         Title = report.Points.Count == 0 ? "这盘下得很稳，没什么可挑的"
             : $"这盘有 {report.Points.Count} 个地方值得看看";
-        PointLines = report.Points.Select((p, i) => $"{i + 1} 第 {p.Ply} 手　{Label(p.ErrorType)}").ToArray();
+        // KeyPoint.Ply 是 0-based 着法下标（ReviewAnalyzer 用 idx），显示给用户要 +1，
+        // 否则第 1 手失误会写成「第 0 手」。
+        PointLines = report.Points.Select((p, i) =>
+            new ReviewPointItem(i, $"第 {p.Ply + 1} 手　{Label(p.ErrorType)}")).ToArray();
 
         if (report.Points.Count > 0) ShowPoint(0);
         else Board = new BoardRenderState();
@@ -162,7 +175,24 @@ public sealed partial class ReviewViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsScreen3));
     }
 
-    [RelayCommand] private void Why() => Screen = 2;
+    /// <summary>第一屏点某一行失误：先摆好该关键点的棋盘与文案，再进入「为什么」屏。</summary>
+    [RelayCommand]
+    private void SelectPoint(int index)
+    {
+        if (IsAnalyzing || index < 0 || index >= _report.Points.Count) return;
+        SelectedPointIndex = index;
+        ShowPoint(index);
+        Screen = 2;
+    }
+
+    /// <summary>「看看为什么」：以第一屏选中的失误点为准（默认第 0 个）。</summary>
+    [RelayCommand]
+    private void Why()
+    {
+        if (IsAnalyzing || _report.Points.Count == 0) return;
+        ShowPoint(Math.Clamp(SelectedPointIndex, 0, _report.Points.Count - 1));
+        Screen = 2;
+    }
 
     [RelayCommand]
     private void TryIt()
@@ -249,6 +279,7 @@ public sealed partial class ReviewViewModel : ViewModelBase
         Screen = 1;
         if (_retryPoint + 1 < _report.Points.Count)
         {
+            SelectedPointIndex = _retryPoint + 1;
             ShowPoint(_retryPoint + 1);
         }
         else

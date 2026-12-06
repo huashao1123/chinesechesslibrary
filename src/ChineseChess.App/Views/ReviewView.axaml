@@ -14,7 +14,19 @@
 
                 <!-- 第一屏：看哪里 -->
                 <StackPanel IsVisible="{Binding IsScreen1}" Spacing="8">
-                    <ItemsControl ItemsSource="{Binding PointLines}" />
+                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding PointLines}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="vm:ReviewPointItem">
+                                    <arc:Button Content="{Binding Display}"
+                                                Command="{Binding $parent[ItemsControl].((vm:ReviewViewModel)DataContext).SelectPointCommand}"
+                                                CommandParameter="{Binding Index}"
+                                                Variant="Ghost" HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
                         <Button Content="跳过" Command="{Binding SkipAllCommand}" />
                         <Button Content="看看为什么" Command="{Binding WhyCommand}" />
