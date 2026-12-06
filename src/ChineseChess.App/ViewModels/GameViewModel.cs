@@ -22,8 +22,6 @@ public sealed partial class GameViewModel : ViewModelBase
     private CancellationTokenSource? _aiCts;
     private CancellationTokenSource? _slowCts;
     private bool _disposed;
-    // 将军提示去重：只在「未被将 → 被将」的那一刻响一次，反复刷新棋盘不会重复响。
-    private CheckAlertTracker _checkAlert;
 
     [ObservableProperty] private BoardRenderState _board = new();
     [ObservableProperty] private string _statusText = "轮到你走";
@@ -77,11 +75,10 @@ public sealed partial class GameViewModel : ViewModelBase
     /// <summary>刷新棋盘与侧栏。selection：当前选中的棋子及其合法落点（不传表示未选中）。</summary>
     private void SyncBoard(int selected = -1, int[]? legalTargets = null)
     {
-        var inCheck = MoveGenerator.IsInCheck(_session.Board, _session.PlayerSide);
-        // 将军音效只在状态切换时触发一次；终局时让位给胜负音效。
-        if (_checkAlert.ShouldAlert(inCheck, _session.IsOver)) _sound.Play(SoundService.Cue.Check);
-        // 棋盘上把被将军的将/帅标红（CheckedKing 默认 -1 表示不标）。
-        var king = inCheck ? MoveGenerator.FindKing(_session.Board, _session.PlayerSide) : -1;
+        var playerInCheck = MoveGenerator.IsInCheck(_session.Board, _session.PlayerSide);
+        // 将军语音由走子处统一决策（见 PlayMoveCue）：那一步若同时吃子又将军，只说「将军」。
+        // 这里只负责棋盘红框标记，不再发声，避免「吃、将军」两个语音排队。
+        var king = playerInCheck ? MoveGenerator.FindKing(_session.Board, _session.PlayerSide) : -1;
 
         // BoardRenderState 不发通知，必须整体替换 Board 才会触发重绘。
         Board = new BoardRenderState
@@ -98,7 +95,7 @@ public sealed partial class GameViewModel : ViewModelBase
         UndoRemaining = _session.UndoRemaining;
         CanUndo = !IsThinking && !_session.IsOver && UndoRemaining > 0;
         CanHint = !IsThinking && !_session.IsOver && HintRemaining > 0 && _session.SideToMove == _session.PlayerSide;
-        StatusText = _session.IsOver ? ResultText() : inCheck ? "你被将军了" : IsThinking ? "他正在想…" : "轮到你走";
+        StatusText = _session.IsOver ? ResultText() : playerInCheck ? "你被将军了" : IsThinking ? "他正在想…" : "轮到你走";
         CapturedByPlayer = string.Join(" ", _session.Moves.Where(m => m.Move.From >= 0 && m.Captured < 0).Select(m => Piece.NameOf(m.Captured)));
         CapturedByAi = string.Join(" ", _session.Moves.Where(m => m.Captured > 0).Select(m => Piece.NameOf(m.Captured)));
     }
@@ -182,6 +179,20 @@ public sealed partial class GameViewModel : ViewModelBase
         };
     }
 
+    /// <summary>
+    /// 走子音效统一决策：将军优先于吃子——这一步若让对方被将，只播「将军」语音，
+    /// 不播「吃」；终局让位给胜负音效；其余按有无吃子播报。
+    /// </summary>
+    private void PlayMoveCue(Board boardAfter, Side moverSide, bool captured)
+    {
+        if (_session.IsOver) return;
+        var opponent = Piece.Opponent(moverSide);
+        var givesCheck = MoveGenerator.IsInCheck(boardAfter, opponent);
+        if (givesCheck) _sound.Play(SoundService.Cue.Check);
+        else if (captured) _sound.Play(SoundService.Cue.Capture);
+        else _sound.Play(SoundService.Cue.Move);
+    }
+
     private void ApplyPlayerMove(Move move)
     {
         _currentHint = null;   // 走了新棋，旧提示作废
@@ -193,7 +204,8 @@ public sealed partial class GameViewModel : ViewModelBase
 
         var status = _session.ApplyMove(move, before, after);
         _games.AppendMove(_session.Id, _session.Moves[^1]);
-        _sound.Play(captured != 0 ? SoundService.Cue.Capture : SoundService.Cue.Move);
+        // 这步若将军：只说「将军」，不再说「吃」；否则按有无吃子播报。
+        PlayMoveCue(afterBoard, moverSide: _session.PlayerSide, captured != 0);
         SyncBoard();
         Hint = "";
 
@@ -246,7 +258,8 @@ public sealed partial class GameViewModel : ViewModelBase
                     _ = cap;
                     var status = _session.ApplyMove(chosen, before, after);
                     _games.AppendMove(_session.Id, _session.Moves[^1]);
-                    _sound.Play(cap != 0 ? SoundService.Cue.Capture : SoundService.Cue.Move);
+                    // AI 走子同理：将军优先于吃子语音。
+                    PlayMoveCue(afterBoard, moverSide: Piece.Opponent(_session.PlayerSide), cap != 0);
                     SyncBoard();
                     if (status.IsOver) Finish();
                 }
@@ -378,8 +391,6 @@ public sealed partial class GameViewModel : ViewModelBase
             Hint = ex.Message;
             return;
         }
-        // 悔棋回到之前的局面：将军提示按新局面重新判断一次。
-        _checkAlert.Reset();
         SyncBoard();
         // 执黑悔棋后轮到 AI（Red）走；不重新触发就会永远卡在「他正在想…」之前的空档。
         if (!_session.IsOver && _session.SideToMove != _session.PlayerSide)

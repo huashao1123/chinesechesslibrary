@@ -154,7 +154,16 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
         Hint = feedback;
 
         Refresh();
-        _sound.Play(PickCue(outcome));
+        // 将死时先听到「将军」语音，再听到胜利音效；普通将军只播语音。
+        if (outcome == PuzzleStepOutcome.Solved && _session.AnyCheckInLastTurn)
+        {
+            _sound.Play(SoundService.Cue.Check);
+            _sound.Play(SoundService.Cue.Win);
+        }
+        else
+        {
+            _sound.Play(PickCue(outcome));
+        }
     }
 
     /// <summary>把这一轮走出的半回合说成人话：「将军！」「吃掉 车」「对方吃掉 炮」。</summary>

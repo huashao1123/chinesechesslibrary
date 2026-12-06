@@ -5,10 +5,13 @@ namespace ChineseChess.App.Services;
 /// <summary>
 /// 音效服务：走子 / 吃子 / 将军 / 胜 / 负五种提示音。
 /// <para>
-/// 当前是不依赖任何外部音频资源的最小可用实现：用系统蜂鸣器按「频率 + 时长」区分提示音。
-/// Windows 走 kernel32.Beep（GUI 进程也可用）；其他平台没有带频率的系统蜂鸣接口，
-/// 只向标准错误输出终端响铃符，多数桌面环境听不到——这些平台上的反馈以界面文字和棋盘标记为准。
-/// 发声在线程池里串行执行，不阻塞界面线程；蜂鸣不可用时写一行诊断日志，不弹错。
+/// 吃子 / 将军 / 胜负都改用提前合成好的中文语音 wav（Assets/voice_*.wav），
+/// 由 Windows 自带 TTS（Microsoft Huihui）生成，离线、无版权风险、音质稳定。
+/// 只有普通走子仍用系统蜂鸣器。
+/// </para>
+/// <para>
+/// 播放走 winmm.PlaySoundW 的 SND_MEMORY：直接从嵌入式资源字节播放，不写临时文件。
+/// 发声在线程池里串行执行，不阻塞界面线程；失败时写诊断日志，不弹错。
 /// </para>
 /// </summary>
 public sealed class SoundService
@@ -16,7 +19,6 @@ public sealed class SoundService
     public enum Cue { Move, Capture, Check, Win, Lose }
 
     /// <summary>当前平台是否有可用的发声通道（仅供诊断 / 测试断言，不代表一定听得到）。</summary>
-    // Linux 分支只向标准错误写响铃符，GUI 进程通常没有终端，不能算作可用发声通道。
     public static bool IsPlatformCapable => OperatingSystem.IsWindows();
 
     public bool Enabled { get; set; } = true;
@@ -25,25 +27,64 @@ public sealed class SoundService
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     private static readonly (int Frequency, int DurationMs)[] MoveTones = [(520, 55)];
-    private static readonly (int Frequency, int DurationMs)[] CaptureTones = [(330, 45), (262, 70)];
-    private static readonly (int Frequency, int DurationMs)[] CheckTones = [(784, 90), (988, 120)];
-    private static readonly (int Frequency, int DurationMs)[] WinTones = [(523, 90), (659, 90), (784, 90), (1047, 180)];
-    private static readonly (int Frequency, int DurationMs)[] LoseTones = [(392, 110), (330, 110), (262, 220)];
+
+    // 嵌入式语音资源（AvaloniaResource，由 csproj 的 Assets\** 规则打包）。
+    private const string CaptureVoiceResource = "avares://ChineseChess.App/Assets/voice_capture.wav";
+    private const string CheckVoiceResource = "avares://ChineseChess.App/Assets/voice_check.wav";
+    private const string WinVoiceResource = "avares://ChineseChess.App/Assets/voice_win.wav";
+    private const string LoseVoiceResource = "avares://ChineseChess.App/Assets/voice_lose.wav";
 
     /// <summary>播放一个提示音。不会抛异常；禁用时什么都不做。</summary>
     public void Play(Cue cue)
     {
         if (!Enabled) return;
 
-        var tones = cue switch
+        switch (cue)
         {
-            Cue.Capture => CaptureTones,
-            Cue.Check => CheckTones,
-            Cue.Win => WinTones,
-            Cue.Lose => LoseTones,
-            _ => MoveTones
-        };
-        _ = Task.Run(() => PlaySerialized(tones));
+            case Cue.Capture:
+                _ = Task.Run(() => PlayVoiceSerialized(CaptureVoiceResource));
+                break;
+            case Cue.Check:
+                _ = Task.Run(() => PlayVoiceSerialized(CheckVoiceResource));
+                break;
+            case Cue.Win:
+                _ = Task.Run(() => PlayVoiceSerialized(WinVoiceResource));
+                break;
+            case Cue.Lose:
+                _ = Task.Run(() => PlayVoiceSerialized(LoseVoiceResource));
+                break;
+            default:
+                _ = Task.Run(() => PlaySerialized(MoveTones));
+                break;
+        }
+    }
+
+    private static async Task PlayVoiceSerialized(string resourceUri)
+    {
+        await Gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var wav = LoadResource(resourceUri);
+                if (wav is not null)
+                {
+                    // SND_MEMORY(0x4) | SND_NODEFAULT(0x2)：从内存字节播放，且不回退到系统默认音。
+                    PlaySoundMemory(wav, IntPtr.Zero, 0x4 | 0x2);
+                    return;
+                }
+            }
+            // 非 Windows 或资源缺失：退回蜂鸣，保证仍有反馈。
+            Beep(440, 120);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"语音播放失败：{ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            Gate.Release();
+        }
     }
 
     private static async Task PlaySerialized((int Frequency, int DurationMs)[] tones)
@@ -55,12 +96,27 @@ public sealed class SoundService
         }
         catch (Exception ex)
         {
-            // 没有蜂鸣器 / 平台不支持：留下诊断，反馈仍由界面文字与棋盘标记承担。
             System.Diagnostics.Debug.WriteLine($"提示音播放失败：{ex.GetType().Name}: {ex.Message}");
         }
         finally
         {
             Gate.Release();
+        }
+    }
+
+    private static byte[]? LoadResource(string uri)
+    {
+        try
+        {
+            var stream = Avalonia.Platform.AssetLoader.Open(new Uri(uri));
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            return ms.ToArray();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"读取语音资源失败：{ex.GetType().Name}: {ex.Message}");
+            return null;
         }
     }
 
@@ -71,11 +127,15 @@ public sealed class SoundService
             BeepWin32(frequency, durationMs);
             return;
         }
-        // 非 Windows 平台没有带频率的系统蜂鸣接口：输出一个终端响铃符，能否听到取决于终端设置。
         Console.Error.Write('\a');
     }
 
     [DllImport("kernel32.dll", EntryPoint = "Beep", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool BeepWin32(int dwFreq, int dwDuration);
+
+    // PlaySoundW 的 SND_MEMORY 模式：pszSound 指向内存中的 wav 字节。
+    [DllImport("winmm.dll", EntryPoint = "PlaySoundW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PlaySoundMemory(byte[] pszSound, IntPtr hmod, uint fdwSound);
 }
