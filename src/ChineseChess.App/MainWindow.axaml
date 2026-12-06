@@ -5,7 +5,7 @@
         x:DataType="vm:MainViewModel"
         Title="象棋小馆"
         Width="1180" Height="780"
-        MinWidth="1024" MinHeight="700"
+        MinWidth="900" MinHeight="620"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei, SimHei, Segoe UI">
     <ContentControl Content="{Binding Current}" />
 </Window>

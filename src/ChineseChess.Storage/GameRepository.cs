@@ -179,16 +179,21 @@ public sealed partial class GameRepository
         };
     }
 
-    /// <summary>棋谱列表：分页只查索引字段（1000 局 ≤200 ms）。</summary>
-    public IReadOnlyList<GameRecord> ListGames(int page, int pageSize = 50)
+    /// <summary>
+    /// 棋谱列表：分页只查索引字段（1000 局 ≤200 ms）。
+    /// <paramref name="result"/> 为 null 表示不按结果筛选；1=玩家胜 2=玩家负 3=和。
+    /// </summary>
+    public IReadOnlyList<GameRecord> ListGames(int page, int pageSize = 50, int? result = null)
     {
         using var connection = _db.Open();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             SELECT id, started_at, ai_level, player_side, result, blunder_count, review_skipped,
                    move_count, undo_count
-            FROM games ORDER BY started_at DESC LIMIT $limit OFFSET $offset;
+            FROM games WHERE ($result IS NULL OR result = $result)
+            ORDER BY started_at DESC LIMIT $limit OFFSET $offset;
             """;
+        cmd.Parameters.AddWithValue("$result", (object?)result ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$limit", pageSize);
         cmd.Parameters.AddWithValue("$offset", page * pageSize);
         using var reader = cmd.ExecuteReader();
@@ -212,6 +217,16 @@ public sealed partial class GameRepository
             });
         }
         return list;
+    }
+
+    /// <summary>棋谱总数（可按结果筛选），供列表分页算总页数。</summary>
+    public int CountGames(int? result = null)
+    {
+        using var connection = _db.Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM games WHERE ($result IS NULL OR result = $result);";
+        cmd.Parameters.AddWithValue("$result", (object?)result ?? DBNull.Value);
+        return Convert.ToInt32(cmd.ExecuteScalar());
     }
 
     /// <summary>难度自适应窗口：最近 5 局完整对局且未跳过复盘（按时间从新到旧）。</summary>

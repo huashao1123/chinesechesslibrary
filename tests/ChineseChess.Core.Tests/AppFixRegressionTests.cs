@@ -80,6 +80,17 @@ public sealed class AppFixRegressionTests
         Assert.AreEqual(1, second.DisposeCount, "应用退出时也要释放当前屏");
     }
 
+    [TestMethod]
+    public void GameClock_FormatsElapsed()
+    {
+        Assert.AreEqual("00:00", GameViewModel.FormatElapsed(TimeSpan.Zero));
+        Assert.AreEqual("00:09", GameViewModel.FormatElapsed(TimeSpan.FromSeconds(9)));
+        Assert.AreEqual("09:59", GameViewModel.FormatElapsed(TimeSpan.FromSeconds(599)));
+        Assert.AreEqual("59:59", GameViewModel.FormatElapsed(TimeSpan.FromSeconds(3599)));
+        Assert.AreEqual("01:00:00", GameViewModel.FormatElapsed(TimeSpan.FromHours(1)));
+        Assert.AreEqual("00:00", GameViewModel.FormatElapsed(TimeSpan.FromSeconds(-5)), "不能显示负数");
+    }
+
     private static MainViewModel CreateMain()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"cc-appfix-{Guid.NewGuid():N}.db");

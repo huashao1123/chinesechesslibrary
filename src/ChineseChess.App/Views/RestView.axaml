@@ -1,20 +1,40 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ChineseChess.App.ViewModels"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              x:Class="ChineseChess.App.Views.RestView"
              x:DataType="vm:RestViewModel">
-    <Grid Background="{DynamicResource Background}" RowDefinitions="Auto,Auto,Auto,*,Auto">
-        <!-- 大号数字倒计时 MM:SS；下方一行小字保留「分 / 秒」语义，避免只剩数字看不懂 -->
-        <TextBlock Grid.Row="0" Text="{Binding Countdown}" FontSize="72" FontWeight="SemiBold"
-                   FontFamily="Consolas, Cascadia Mono, monospace"
-                   HorizontalAlignment="Center" Margin="0,40,0,8" />
-        <TextBlock Grid.Row="1" Text="{Binding CountdownHint}" FontSize="18"
-                   Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" Margin="0,0,0,12" />
-        <TextBlock Grid.Row="2" Text="{Binding Message}" FontSize="18" HorizontalAlignment="Center" Margin="0,0,0,32" />
-        <Border Grid.Row="3" Background="{DynamicResource Surface}" CornerRadius="12" Margin="120,0" Padding="16">
-            <ListBox ItemsSource="{Binding RecentGames}" Background="Transparent" />
-        </Border>
-        <TextBlock Grid.Row="4" Text="没有关闭按钮，也没有跳过按钮。" FontSize="14"
-                   Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" Margin="0,16,0,24" />
-    </Grid>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                  Background="{arc:ArcDesignTokenResource Background}">
+        <Grid MaxWidth="760" RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="32,28" HorizontalAlignment="Stretch">
+            <!-- 休息状态 -->
+            <StackPanel Grid.Row="0" Spacing="6" HorizontalAlignment="Center" Margin="0,16,0,8">
+                <Border Classes="softCard" Padding="10,6" HorizontalAlignment="Center">
+                    <TextBlock Text="歇一会儿" Classes="sectionTitle" />
+                </Border>
+                <!-- 等宽大数字，避免跳动；不用 arc:Countdown（英文单位标签硬编码，见 UI 规格附录 B.3） -->
+                <TextBlock Text="{Binding Countdown}" FontSize="72" FontWeight="SemiBold"
+                           FontFamily="Consolas, Cascadia Mono, monospace"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding CountdownHint}" Classes="muted" FontSize="16"
+                           HorizontalAlignment="Center" />
+            </StackPanel>
+
+            <TextBlock Grid.Row="1" Text="{Binding Message}" FontSize="18" HorizontalAlignment="Center"
+                       TextWrapping="Wrap" Margin="0,4,0,20" />
+
+            <!-- 最近棋谱（只读） -->
+            <TextBlock Grid.Row="2" Text="最近的棋谱" Classes="sectionTitle" Margin="0,0,0,10" />
+            <Border Grid.Row="3" Classes="card" Padding="8" Margin="0,0,0,16">
+                <ListBox ItemsSource="{Binding RecentGames}" Background="Transparent"
+                         BorderThickness="0" MaxHeight="280" />
+            </Border>
+
+            <!-- 硬锁说明：没有任何跳过 / 关闭按钮 -->
+            <Border Grid.Row="4" Classes="softCard" VerticalAlignment="Bottom" Margin="0,0,0,12">
+                <TextBlock Text="休息时不能开新局。时间到了会自动回到首页。" Classes="muted"
+                           TextWrapping="Wrap" HorizontalAlignment="Center" />
+            </Border>
+        </Grid>
+    </ScrollViewer>
 </UserControl>

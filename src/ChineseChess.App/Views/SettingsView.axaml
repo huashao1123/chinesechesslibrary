@@ -4,26 +4,95 @@
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              x:Class="ChineseChess.App.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
-    <StackPanel Margin="48" Spacing="20" Background="{DynamicResource Background}">
-        <DockPanel><Button Content="← 设置" Command="{Binding BackCommand}" DockPanel.Dock="Left" /></DockPanel>
-        <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="休息时间（长按 3 秒才能改）" FontSize="16" VerticalAlignment="Center" Width="260" />
-            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="5"><TextBlock Text="5 分钟" /></arc:HoldToConfirm>
-            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="10"><TextBlock Text="10 分钟" /></arc:HoldToConfirm>
-            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="15"><TextBlock Text="15 分钟" /></arc:HoldToConfirm>
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="关闭窗口时" Width="260" VerticalAlignment="Center" />
-            <Button Content="每次询问" Command="{Binding ChangeCloseBehaviorCommand}" CommandParameter="ask" />
-            <Button Content="直接退出" Command="{Binding ChangeCloseBehaviorCommand}" CommandParameter="exit" />
-            <Button Content="最小化到托盘" Command="{Binding ChangeCloseBehaviorCommand}" CommandParameter="tray" />
-            <TextBlock Text="{Binding CloseBehaviorText}" FontSize="14" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="音效" Width="260" /><CheckBox IsChecked="{Binding SoundEnabled}" Command="{Binding ToggleSoundCommand}" /></StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="自动调整难度" Width="260" /><CheckBox IsChecked="{Binding AutoDifficulty}" Command="{Binding ToggleAutoDifficultyCommand}" /><TextBlock Text="连赢会升一档，连输会降一档" FontSize="14" Foreground="{DynamicResource TextSecondary}" /></StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="我下哪一方" Width="260" /><Button Content="红" Command="{Binding ChangeSideCommand}" CommandParameter="red" /><Button Content="黑" Command="{Binding ChangeSideCommand}" CommandParameter="black" /><Button Content="随机" Command="{Binding ChangeSideCommand}" CommandParameter="random" /></StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="导出数据" Width="260" /><Button Content="导出" Command="{Binding ExportDataCommand}" /></StackPanel>
-        <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Danger}" />
-        <TextBlock Text="版本 1.0.0 · 数据位置 %LocalAppData%\ChineseChess" FontSize="14" Foreground="{DynamicResource TextSecondary}" />
-    </StackPanel>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                  Background="{arc:ArcDesignTokenResource Background}">
+        <Grid MaxWidth="920" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" Margin="32,28" HorizontalAlignment="Stretch">
+            <!-- 标题栏 -->
+            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,20" VerticalAlignment="Center">
+                <arc:Button Grid.Column="0" Content="返回" Variant="Ghost" Command="{Binding BackCommand}" />
+                <StackPanel Grid.Column="1" Margin="20,0,0,0" Spacing="4">
+                    <TextBlock Text="设置" Classes="pageTitle" />
+                    <TextBlock Text="按自己喜欢的样子下棋" Classes="muted" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding SaveHint}" Classes="muted" VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- 主题模式 -->
+            <Border Grid.Row="1" Classes="card" Margin="0,0,0,14">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="外观" Classes="sectionTitle" />
+                    <TextBlock Text="主题模式" Classes="muted" />
+                    <!-- 用原生 ToggleButton 做三态选择，避开 Arc 未确认 API -->
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <arc:Button Content="浅色" Variant="{Binding LightVariant}" Command="{Binding ChangeThemeCommand}" CommandParameter="light" MinWidth="96" />
+                        <arc:Button Content="深色" Variant="{Binding DarkVariant}" Command="{Binding ChangeThemeCommand}" CommandParameter="dark" MinWidth="96" />
+                        <arc:Button Content="跟随系统" Variant="{Binding SystemVariant}" Command="{Binding ChangeThemeCommand}" CommandParameter="system" MinWidth="110" />
+                        <TextBlock Text="{Binding ThemeHelp}" Classes="muted" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    </StackPanel>
+                    <TextBlock Text="切换后立即生效，并记住你的选择。" Classes="muted" />
+                </StackPanel>
+            </Border>
+
+            <!-- 棋盘与对弈 -->
+            <Border Grid.Row="2" Classes="card" Margin="0,0,0,14">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="对弈" Classes="sectionTitle" />
+                    <Grid ColumnDefinitions="240,*" RowDefinitions="Auto,Auto,Auto" Margin="0,4">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="我下哪一方" Classes="muted" VerticalAlignment="Center" />
+                        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <arc:Button Content="红" Variant="{Binding RedVariant}" Command="{Binding ChangeSideCommand}" CommandParameter="red" MinWidth="72" />
+                            <arc:Button Content="黑" Variant="{Binding BlackVariant}" Command="{Binding ChangeSideCommand}" CommandParameter="black" MinWidth="72" />
+                            <arc:Button Content="随机" Variant="{Binding RandomVariant}" Command="{Binding ChangeSideCommand}" CommandParameter="random" MinWidth="84" />
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="自动调整难度" Classes="muted" VerticalAlignment="Center" Margin="0,10,0,0" />
+                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="10" Margin="0,10,0,0">
+                            <CheckBox IsChecked="{Binding AutoDifficulty}" Command="{Binding ToggleAutoDifficultyCommand}" />
+                            <TextBlock Text="连赢会升一档，连输会降一档" Classes="muted" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="音效" Classes="muted" VerticalAlignment="Center" Margin="0,10,0,0" />
+                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="10" Margin="0,10,0,0">
+                            <CheckBox IsChecked="{Binding SoundEnabled}" Command="{Binding ToggleSoundCommand}" />
+                            <TextBlock Text="走子、吃子、将军会有声音" Classes="muted" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 休息与窗口 -->
+            <Border Grid.Row="3" Classes="card" Margin="0,0,0,14">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="休息与窗口" Classes="sectionTitle" />
+                    <Grid ColumnDefinitions="240,*" RowDefinitions="Auto,Auto" Margin="0,4">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="休息时间（长按 3 秒才能改）" Classes="muted" VerticalAlignment="Center" />
+                        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="5"><TextBlock Text="5 分钟" /></arc:HoldToConfirm>
+                            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="10"><TextBlock Text="10 分钟" /></arc:HoldToConfirm>
+                            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="15"><TextBlock Text="15 分钟" /></arc:HoldToConfirm>
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="关闭窗口时" Classes="muted" VerticalAlignment="Center" Margin="0,10,0,0" />
+                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+                            <arc:Button Content="每次询问" Variant="{Binding AskVariant}" Command="{Binding ChangeCloseBehaviorCommand}" CommandParameter="ask" />
+                            <arc:Button Content="直接退出" Variant="{Binding ExitVariant}" Command="{Binding ChangeCloseBehaviorCommand}" CommandParameter="exit" />
+                            <arc:Button Content="最小化到托盘" Variant="{Binding TrayVariant}" Command="{Binding ChangeCloseBehaviorCommand}" CommandParameter="tray" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 数据 -->
+            <Border Grid.Row="4" Classes="card" Margin="0,0,0,14">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="数据" Classes="sectionTitle" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <arc:Button Content="导出棋谱与设置" Command="{Binding ExportDataCommand}" Variant="Secondary" />
+                        <TextBlock Text="{Binding Status}" Classes="hint" VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Grid.Row="5" Text="{Binding VersionText}" Classes="muted" Margin="0,8,0,16" />
+        </Grid>
+    </ScrollViewer>
 </UserControl>

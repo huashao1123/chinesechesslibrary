@@ -17,6 +17,8 @@ public partial class App : Application
     public static bool DbAvailable { get; private set; }
     public static RestGuard RestGuard { get; private set; } = null!;
     public static CloseBehaviorService CloseBehavior { get; private set; } = null!;
+    /// <summary>浅色 / 深色 / 跟随系统主题服务（基于 Arc 主题机制，不自建资源字典）。</summary>
+    public static ThemeService Theme { get; private set; } = null!;
 
     /// <summary>托盘图标；仅在桌面生命周期里创建。窗口隐藏到托盘后才可见。</summary>
     private static Avalonia.Controls.TrayIcon? Tray { get; set; }
@@ -104,6 +106,8 @@ public partial class App : Application
         Content ??= new ContentProvider();
         var settings = new SettingsRepository(Db);
         CloseBehavior = new CloseBehaviorService(settings);
+        Theme = new ThemeService(settings);
+        Theme.ApplyStartup();
         var restStore = new RestStateStore(Db);
         RestGuard = new RestGuard(new SystemClock(), restStore);
         RestGuard.ResumeOnStartup();

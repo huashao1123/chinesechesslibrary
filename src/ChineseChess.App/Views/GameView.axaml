@@ -5,48 +5,101 @@
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              x:Class="ChineseChess.App.Views.GameView"
              x:DataType="vm:GameViewModel">
-    <Grid ColumnDefinitions="*,320" Background="{DynamicResource Background}">
-        <Border Grid.Column="0" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <views:BoardView Width="640" Height="720"
-                             State="{Binding Board}"
-                             CellClicked="{Binding OnCellClicked}" />
-        </Border>
+    <Grid Background="{arc:ArcDesignTokenResource Background}">
+        <!-- 棋盘 + 右侧面板 320px；棋盘由 Viewbox 等比缩放，面板可独立滚动 -->
+        <Grid ColumnDefinitions="*,320" x:Name="RootGrid">
+            <!-- 棋盘区：Viewport 保持 8:9 比例，BoardView 自身按可用空间缩放 -->
+            <Border Grid.Column="0" Classes="card" Margin="20" Padding="12"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                <Viewbox Stretch="Uniform" StretchDirection="Both" HorizontalAlignment="Center"
+                         VerticalAlignment="Center">
+                    <views:BoardView Width="640" Height="720"
+                                     State="{Binding Board}"
+                                     CellClicked="{Binding OnCellClicked}" />
+                </Viewbox>
+            </Border>
 
-        <Border Grid.Column="1" Padding="20" Background="{DynamicResource Surface}">
-            <StackPanel Spacing="16">
-                <TextBlock Text="{Binding StatusText}" FontSize="24" FontWeight="SemiBold"
-                           Foreground="{DynamicResource Foreground}" />
-                <TextBlock Text="{Binding Hint}" FontSize="14" Foreground="{DynamicResource Danger}"
-                           MinHeight="20" />
-                <Separator />
-                <TextBlock Text="你吃的子" FontSize="14" Foreground="{DynamicResource TextSecondary}" />
-                <TextBlock Text="{Binding CapturedByPlayer}" FontSize="16" TextWrapping="Wrap" />
-                <TextBlock Text="他吃的子" FontSize="14" Foreground="{DynamicResource TextSecondary}" />
-                <TextBlock Text="{Binding CapturedByAi}" FontSize="16" TextWrapping="Wrap" />
-                <Separator />
-                <Button Content="{Binding UndoRemaining, StringFormat='悔棋（剩 {0}）'}"
-                        IsVisible="{Binding CanUndo}"
-                        Command="{Binding RequestUndoCommand}"
-                        HorizontalAlignment="Stretch" />
-                <TextBlock Text="{Binding MoveNumber, StringFormat='第 {0} 手'}" FontSize="16" />
-                <Button Content="⋯" HorizontalAlignment="Right" ToolTip.Tip="更多">
-                    <Button.Flyout>
-                        <MenuFlyout>
-                            <MenuItem Header="认输" Command="{Binding ResignCommand}" />
-                            <MenuItem Header="退出对局" Command="{Binding ExitGameCommand}" />
-                        </MenuFlyout>
-                    </Button.Flyout>
-                </Button>
-            </StackPanel>
-        </Border>
+            <!-- 操作面板：滚动容器保证矮窗口下按钮不被截断 -->
+            <Border Grid.Column="1" Background="{arc:ArcDesignTokenResource Surface}" Padding="18"
+                    BorderBrush="{arc:ArcDesignTokenResource Border}" BorderThickness="1,0,0,0">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="14" Margin="0,0,4,0">
+                        <!-- 状态：对手名 + 回合 -->
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="对手" Classes="muted" />
+                            <TextBlock Text="{Binding OpponentName}" Classes="sectionTitle" FontSize="20" />
+                            <TextBlock Text="{Binding StatusText}" Classes="cardTitle" FontSize="22"
+                                       Foreground="{arc:ArcDesignTokenResource Accent}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsThinking}">
+                                <arc:ProgressRing IsIndeterminate="True" Width="22" Height="22" />
+                                <TextBlock Text="正在想棋…" Classes="muted" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
 
+                        <!-- 非法走子提示：面板内一行字，不弹窗 -->
+                        <TextBlock Text="{Binding Hint}" Classes="hint" MinHeight="22" />
+                        <TextBlock Text="{Binding SaveStatus}" Classes="muted" MinHeight="18" />
+
+                        <Separator Margin="0,4" />
+
+                        <!-- 对局信息：手数 / 用时 / 当前执方 -->
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" Margin="0,0,0,8">
+                            <StackPanel Grid.Row="0" Grid.Column="0">
+                                <TextBlock Text="手数" Classes="muted" />
+                                <TextBlock Text="{Binding MoveNumber, StringFormat='第 {0} 手'}" FontSize="16" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="0" Grid.Column="1">
+                                <TextBlock Text="对局时间" Classes="muted" />
+                                <TextBlock Text="{Binding ElapsedText}" FontSize="16" FontFamily="Consolas, monospace" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="0">
+                                <TextBlock Text="你执" Classes="muted" />
+                                <TextBlock Text="{Binding PlayerSideText}" FontSize="16" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="1">
+                                <TextBlock Text="对手" Classes="muted" />
+                                <TextBlock Text="{Binding OpponentSideText}" FontSize="16" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Separator Margin="0,4" />
+
+                        <!-- 吃子统计 -->
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="你吃的子" Classes="muted" />
+                            <TextBlock Text="{Binding CapturedByPlayer}" FontSize="15" TextWrapping="Wrap" MinHeight="20" />
+                            <TextBlock Text="他吃的子" Classes="muted" Margin="0,6,0,0" />
+                            <TextBlock Text="{Binding CapturedByAi}" FontSize="15" TextWrapping="Wrap" MinHeight="20" />
+                        </StackPanel>
+
+                        <Separator Margin="0,4" />
+
+                        <!-- 主要操作 -->
+                        <arc:Button Content="{Binding UndoRemaining, StringFormat='悔棋（剩 {0}）'}"
+                                    IsVisible="{Binding CanUndo}"
+                                    Command="{Binding RequestUndoCommand}"
+                                    Variant="Secondary" HorizontalAlignment="Stretch" />
+                        <arc:Button Content="查看保存状态" Command="{Binding SaveGameCommand}"
+                                    Variant="Ghost" HorizontalAlignment="Stretch" />
+                        <arc:Button Content="结束并重新开局" Command="{Binding RestartCommand}"
+                                    Variant="Ghost" HorizontalAlignment="Stretch" />
+                        <arc:Button Content="返回主页" Command="{Binding ExitGameCommand}"
+                                    Variant="Ghost" HorizontalAlignment="Stretch" />
+                        <arc:Button Content="认输" Command="{Binding ResignCommand}"
+                                    Variant="Danger" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- 悔棋原因弹层：保留 arc:Dialog，不引入自绘遮罩 -->
         <arc:Dialog Grid.ColumnSpan="2" IsOpen="{Binding ShowUndoReason}" Title="为什么要悔这一步？"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel Spacing="8" Margin="16">
-                <Button Content="我看漏了" Command="{Binding ConfirmUndoCommand}" CommandParameter="1" HorizontalAlignment="Stretch" />
-                <Button Content="我算错了" Command="{Binding ConfirmUndoCommand}" CommandParameter="2" HorizontalAlignment="Stretch" />
-                <Button Content="点错了" Command="{Binding ConfirmUndoCommand}" CommandParameter="3" HorizontalAlignment="Stretch" />
-                <Button Content="算了，不悔了" Command="{Binding CancelUndoCommand}" HorizontalAlignment="Stretch" />
+                <arc:Button Content="我看漏了" Command="{Binding ConfirmUndoCommand}" CommandParameter="1" HorizontalAlignment="Stretch" />
+                <arc:Button Content="我算错了" Command="{Binding ConfirmUndoCommand}" CommandParameter="2" HorizontalAlignment="Stretch" />
+                <arc:Button Content="点错了" Command="{Binding ConfirmUndoCommand}" CommandParameter="3" HorizontalAlignment="Stretch" />
+                <arc:Button Content="算了，不悔了" Command="{Binding CancelUndoCommand}" Variant="Ghost" HorizontalAlignment="Stretch" />
             </StackPanel>
         </arc:Dialog>
     </Grid>

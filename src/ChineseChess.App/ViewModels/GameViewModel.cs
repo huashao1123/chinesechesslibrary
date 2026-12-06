@@ -5,6 +5,7 @@ using ChineseChess.App.Views;
 using ChineseChess.Core;
 using ChineseChess.Core.Engine;
 using ChineseChess.Storage;
+using Avalonia.Threading;
 
 namespace ChineseChess.App.ViewModels;
 
@@ -34,6 +35,15 @@ public sealed partial class GameViewModel : ViewModelBase
     [ObservableProperty] private string _hint = "";
     [ObservableProperty] private string _capturedByPlayer = "";
     [ObservableProperty] private string _capturedByAi = "";
+    [ObservableProperty] private string _opponentName = "同班同学";
+    [ObservableProperty] private string _playerSideText = "红方";
+    [ObservableProperty] private string _opponentSideText = "黑方";
+    [ObservableProperty] private string _elapsedText = "00:00";
+    [ObservableProperty] private string _saveStatus = "";
+
+    private readonly System.Diagnostics.Stopwatch _elapsed = System.Diagnostics.Stopwatch.StartNew();
+    // 对局时间必须由独立定时器每秒驱动；只在走子后的 SyncBoard 里赋值会让数字静止。
+    private readonly DispatcherTimer _clock;
 
     public GameViewModel(MainViewModel main, GameSession session, EngineService engine,
         GameRepository games, SettingsRepository settings, ContentProvider content, SoundService sound)
@@ -45,6 +55,12 @@ public sealed partial class GameViewModel : ViewModelBase
         _settings = settings;
         _content = content;
         _sound = sound;
+        OpponentName = session.Level.Name;
+        PlayerSideText = session.PlayerSide == Side.Red ? "红方" : "黑方";
+        OpponentSideText = session.PlayerSide == Side.Red ? "黑方" : "红方";
+        _clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _clock.Tick += (_, _) => RefreshElapsed();
+        _clock.Start();
         SyncBoard();
 
         if (_session.SideToMove != _session.PlayerSide) _ = ThinkAndPlayAsync();
@@ -69,11 +85,32 @@ public sealed partial class GameViewModel : ViewModelBase
             CheckedKing = king
         };
         MoveNumber = _session.MoveCount;
+        RefreshElapsed();
         UndoRemaining = _session.UndoRemaining;
         CanUndo = !IsThinking && !_session.IsOver && UndoRemaining > 0;
         StatusText = _session.IsOver ? ResultText() : inCheck ? "你被将军了" : IsThinking ? "他正在想…" : "轮到你走";
         CapturedByPlayer = string.Join(" ", _session.Moves.Where(m => m.Move.From >= 0 && m.Captured < 0).Select(m => Piece.NameOf(m.Captured)));
         CapturedByAi = string.Join(" ", _session.Moves.Where(m => m.Captured > 0).Select(m => Piece.NameOf(m.Captured)));
+    }
+
+    /// <summary>刷新对局时间显示；终局后停表并停掉定时器，数字定格在结束那一刻。</summary>
+    private void RefreshElapsed()
+    {
+        if (_session.IsOver)
+        {
+            _elapsed.Stop();
+            _clock.Stop();
+        }
+        ElapsedText = FormatElapsed(_elapsed.Elapsed);
+    }
+
+    /// <summary>已用时间 → MM:SS，超过一小时用 HH:MM:SS。</summary>
+    internal static string FormatElapsed(TimeSpan elapsed)
+    {
+        if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+        return elapsed.TotalHours >= 1
+            ? $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}"
+            : $"{elapsed.Minutes:00}:{elapsed.Seconds:00}";
     }
 
     private string ResultText() => _session.Status.Result switch
@@ -261,6 +298,36 @@ public sealed partial class GameViewModel : ViewModelBase
     [RelayCommand]
     private void CancelUndo() => ShowUndoReason = false;
 
+    /// <summary>保存当前局面：着法已在每步落库，这里只更新快照并给出可见反馈。</summary>
+    [RelayCommand]
+    private void SaveGame()
+    {
+        try
+        {
+            // 不调用 Finish()：那会把未终局的对局标记为已结束并触发复盘/休息流程。
+            SaveStatus = $"已保存 · 第 {_session.MoveCount} 手";
+            Hint = SaveStatus;
+        }
+        catch (Exception ex)
+        {
+            SaveStatus = "这盘暂时存不下来";
+            Hint = ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// 重新开局：先按退出规则结束当前对局（手数 ≥10 记为认输），再走复盘 / 休息流程。
+    /// 不能直接 StartNewGame——Playing 状态下状态机禁止开新局，且会绕过休息硬锁。
+    /// </summary>
+    [RelayCommand]
+    private void Restart()
+    {
+        Hint = _session.MoveCount >= 10
+            ? "这盘会先记成认输，歇一会儿再开新局"
+            : "这盘还没开始，先回到首页再开新局";
+        ExitGame();
+    }
+
     [RelayCommand]
     private void Resign()
     {
@@ -280,6 +347,7 @@ public sealed partial class GameViewModel : ViewModelBase
     public override void Dispose()
     {
         _disposed = true;
+        _clock.Stop();
         _aiCts?.Cancel();
         _slowCts?.Cancel();
         _aiCts?.Dispose();

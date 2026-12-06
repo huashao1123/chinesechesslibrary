@@ -1,22 +1,66 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              xmlns:vm="using:ChineseChess.App.ViewModels"
              x:Class="ChineseChess.App.Views.MyGamesView"
              x:DataType="vm:MyGamesViewModel">
-    <StackPanel Margin="48" Spacing="16" Background="{DynamicResource Background}">
-        <Button Content="← 我的棋谱" Command="{Binding BackCommand}" HorizontalAlignment="Left" />
-        <TextBlock Text="{Binding Summary}" FontSize="18" IsVisible="{Binding Summary.Length}" />
-        <TextBlock Text="{Binding Hint}" FontSize="14" Foreground="{DynamicResource TextSecondary}" />
-        <ScrollViewer Height="560">
-            <ItemsControl ItemsSource="{Binding GameLines}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="vm:MyGamesViewModel+GameLine">
-                        <Button Content="{Binding Text}" HorizontalAlignment="Stretch"
-                                Command="{Binding $parent[ItemsControl].((vm:MyGamesViewModel)DataContext).OpenGameCommand}"
-                                CommandParameter="{Binding Index}" />
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
-    </StackPanel>
+    <Grid Background="{arc:ArcDesignTokenResource Background}" RowDefinitions="Auto,Auto,*,Auto" Margin="32,28">
+        <!-- 标题栏：返回 + 标题 + 最近 10 盘总结 -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,0,0,16" VerticalAlignment="Center">
+            <arc:Button Grid.Column="0" Content="← 返回首页" Variant="Ghost" Size="Small"
+                        Command="{Binding BackCommand}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="4">
+                <TextBlock Text="我的棋谱" Classes="pageTitle" />
+                <TextBlock Text="{Binding Summary}" Classes="muted" IsVisible="{Binding Summary.Length}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- 筛选：只看赢 / 输 / 和 -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12" Margin="0,0,0,12" VerticalAlignment="Center">
+            <TextBlock Text="只看" Classes="muted" VerticalAlignment="Center" />
+            <arc:SegmentedControl SelectedIndex="{Binding FilterIndex, Mode=TwoWay}">
+                <arc:SegmentedOption Value="0" Label="全部" />
+                <arc:SegmentedOption Value="1" Label="赢" />
+                <arc:SegmentedOption Value="2" Label="输" />
+                <arc:SegmentedOption Value="3" Label="和" />
+            </arc:SegmentedControl>
+        </StackPanel>
+
+        <!-- 列表：点一行进回放 -->
+        <Border Grid.Row="2" Classes="card" Padding="8">
+            <Grid>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding GameLines}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:MyGamesViewModel+GameLine">
+                                <arc:Button Content="{Binding Text}" Variant="Ghost"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            MinHeight="44"
+                                            Command="{Binding $parent[ItemsControl].((vm:MyGamesViewModel)DataContext).OpenGameCommand}"
+                                            CommandParameter="{Binding Index}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- 空态 / 异常态：与列表同格，二者互斥 -->
+                <TextBlock Text="{Binding Hint}" Classes="muted" IsVisible="{Binding Hint.Length}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ErrorText}" Classes="hint" IsVisible="{Binding HasError}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <!-- 分页 -->
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" Margin="0,12,0,0">
+            <arc:Button Grid.Column="0" Content="上一页" Command="{Binding PreviousPageCommand}"
+                        Variant="Secondary" MinHeight="44" MinWidth="96"
+                        IsEnabled="{Binding HasPreviousPage}" />
+            <TextBlock Grid.Column="1" Text="{Binding PageText}" Classes="muted"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <arc:Button Grid.Column="2" Content="下一页" Command="{Binding NextPageCommand}"
+                        Variant="Secondary" MinHeight="44" MinWidth="96"
+                        IsEnabled="{Binding HasNextPage}" />
+        </Grid>
+    </Grid>
 </UserControl>

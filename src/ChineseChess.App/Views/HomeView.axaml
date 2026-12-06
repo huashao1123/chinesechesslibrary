@@ -4,46 +4,98 @@
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              x:Class="ChineseChess.App.Views.HomeView"
              x:DataType="vm:HomeViewModel">
-    <Grid Margin="48" RowDefinitions="Auto,Auto,Auto,*" Background="{DynamicResource Background}">
-        <DockPanel Grid.Row="0" Margin="0,0,0,24">
-            <TextBlock Text="象棋小馆" FontSize="24" FontWeight="SemiBold" DockPanel.Dock="Left" />
-            <TextBlock Text="v1.0" FontSize="14" Foreground="{DynamicResource TextSecondary}" DockPanel.Dock="Right" />
-        </DockPanel>
-
-        <Border Grid.Row="1" IsVisible="{Binding HasNotice}"
-                Background="{DynamicResource Surface}" CornerRadius="8" Padding="16" Margin="0,0,0,16">
-            <TextBlock Text="{Binding Notice}" FontSize="15" TextWrapping="Wrap"
-                       Foreground="{DynamicResource Foreground}" />
-        </Border>
-
-        <Border Grid.Row="2" Background="{DynamicResource Surface}" CornerRadius="12" Padding="24"
-                Height="96" Margin="0,0,0,24">
-            <StackPanel>
-                <Button Content="{Binding MainTitle}" Command="{Binding MainCardCommand}" FontSize="24"
-                        Background="Transparent" BorderThickness="0" Padding="0"
-                        IsEnabled="{Binding DbAvailable}" />
-                <TextBlock Text="{Binding MainSubtitle}" FontSize="14" Foreground="{DynamicResource TextSecondary}" />
-                <TextBlock Text="本地记录不可用：暂时不能开新局、查看棋谱和闯关。" IsVisible="{Binding !DbAvailable}"
-                           Foreground="{DynamicResource Danger}" FontSize="14" />
-                <StackPanel IsVisible="{Binding ShowLevelPicker}" Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
-                    <Button Content="小师弟" Command="{Binding PickLevelCommand}" CommandParameter="0" />
-                    <Button Content="同班同学" Command="{Binding PickLevelCommand}" CommandParameter="1" />
-                    <Button Content="大师兄" Command="{Binding PickLevelCommand}" CommandParameter="2" />
-                    <Button Content="小棋王" Command="{Binding PickLevelCommand}" CommandParameter="3" />
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                  Background="{arc:ArcDesignTokenResource Background}">
+        <Grid MaxWidth="1120" Margin="32,28" RowDefinitions="Auto,Auto,Auto,Auto,*"
+              HorizontalAlignment="Stretch">
+            <!-- 标题栏：标题 + 版本 / 主题入口 -->
+            <Grid Grid.Row="0" Margin="0,0,0,24" ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="4">
+                    <TextBlock Text="象棋小馆" Classes="pageTitle" />
+                    <TextBlock Text="下一盘，从这里开始" Classes="muted" />
                 </StackPanel>
-            </StackPanel>
-        </Border>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Text="v1.0" Classes="muted" VerticalAlignment="Center" />
+                    <arc:Button Content="{Binding ThemeLabel}" ToolTip.Tip="切换主题" Variant="Ghost" Size="Small"
+                                Command="{Binding ToggleThemeCommand}"
+                                HorizontalAlignment="Right" />
+                </StackPanel>
+            </Grid>
 
-        <Grid Grid.Row="3" ColumnDefinitions="*,*,*" VerticalAlignment="Top">
-            <Button Grid.Column="0" Height="120" Margin="0,0,12,0" Command="{Binding MyGamesCommand}" IsEnabled="{Binding DbAvailable}">
-                <StackPanel><TextBlock Text="我的棋谱" FontSize="18" /><TextBlock Text="下一盘，这里就有记录了。" FontSize="14" /></StackPanel>
-            </Button>
-            <Button Grid.Column="1" Height="120" Margin="12,0" Command="{Binding PuzzlesCommand}" IsEnabled="{Binding DbAvailable}">
-                <StackPanel><TextBlock Text="杀法闯关" FontSize="18" /><TextBlock Text="{Binding PuzzleProgress}" FontSize="14" /></StackPanel>
-            </Button>
-            <Button Grid.Column="2" Height="120" Margin="12,0,0,0" Command="{Binding SettingsCommand}">
-                <StackPanel><TextBlock Text="设置" FontSize="18" /></StackPanel>
-            </Button>
+            <!-- 一次性提示：arc:Alert 替代原手写 Border -->
+            <arc:Alert Grid.Row="1" Grid.ColumnSpan="2" IsOpen="{Binding HasNotice}" Margin="0,0,0,16"
+                       Title="{Binding Notice}" Tone="Info" />
+
+            <!-- 主卡片：继续对局 / 开始新局，难度选择原地展开 -->
+            <Border Grid.Row="2" Classes="card" Margin="0,0,0,20" Padding="24">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0" Spacing="4">
+                            <TextBlock Text="{Binding MainTitle}" Classes="cardTitle" FontSize="22" />
+                            <TextBlock Text="{Binding MainSubtitle}" Classes="muted" />
+                        </StackPanel>
+                        <arc:Button Grid.Column="1" Content="{Binding MainActionText}"
+                                    Variant="Primary" Command="{Binding MainCardCommand}"
+                                    IsEnabled="{Binding DbAvailable}" MinWidth="120"
+                                    VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Text="本地记录不可用：暂时不能开新局、查看棋谱和闯关。"
+                               IsVisible="{Binding !DbAvailable}" Classes="hint" />
+                    <StackPanel IsVisible="{Binding ShowLevelPicker}" Spacing="10" Margin="0,8,0,0">
+                        <TextBlock Text="选个对手" Classes="sectionTitle" />
+                        <!-- 已实证控件：SegmentedControl + SegmentedOption，禁用 SegmentedItem -->
+                        <arc:SegmentedControl HorizontalAlignment="Left"
+                                             SelectedIndex="{Binding SelectedLevelIndex, Mode=TwoWay}">
+                            <arc:SegmentedOption Value="0" Label="小师弟" />
+                            <arc:SegmentedOption Value="1" Label="同班同学" />
+                            <arc:SegmentedOption Value="2" Label="大师兄" />
+                            <arc:SegmentedOption Value="3" Label="小棋王" />
+                        </arc:SegmentedControl>
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+                            <arc:Button Content="取消" Variant="Text" Size="Small"
+                                        Command="{Binding CancelLevelPickerCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 三个功能入口：响应式等宽卡片 -->
+            <Grid Grid.Row="3" ColumnDefinitions="*,*,*" Margin="0,0,0,20">
+                <Border Grid.Column="0" Classes="card" Margin="0,0,8,0" MinHeight="132">
+                    <arc:Button Command="{Binding MyGamesCommand}" IsEnabled="{Binding DbAvailable}"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                HorizontalContentAlignment="Left" Variant="Ghost">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="我的棋谱" Classes="cardTitle" />
+                            <TextBlock Text="下一盘，这里就有记录了。" Classes="muted" />
+                        </StackPanel>
+                    </arc:Button>
+                </Border>
+                <Border Grid.Column="1" Classes="card" Margin="8,0" MinHeight="132">
+                    <arc:Button Command="{Binding PuzzlesCommand}" IsEnabled="{Binding DbAvailable}"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                HorizontalContentAlignment="Left" Variant="Ghost">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="杀法闯关" Classes="cardTitle" />
+                            <TextBlock Text="{Binding PuzzleProgress}" Classes="muted" />
+                        </StackPanel>
+                    </arc:Button>
+                </Border>
+                <Border Grid.Column="2" Classes="card" Margin="8,0,0,0" MinHeight="132">
+                    <arc:Button Command="{Binding SettingsCommand}"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                HorizontalContentAlignment="Left" Variant="Ghost">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="设置" Classes="cardTitle" />
+                            <TextBlock Text="主题、音效、休息时间…" Classes="muted" />
+                        </StackPanel>
+                    </arc:Button>
+                </Border>
+            </Grid>
+
+            <!-- 底部状态 -->
+            <TextBlock Grid.Row="4" Text="{Binding FooterStatus}" Classes="muted"
+                       VerticalAlignment="Bottom" Margin="0,0,0,8" />
         </Grid>
-    </Grid>
+    </ScrollViewer>
 </UserControl>

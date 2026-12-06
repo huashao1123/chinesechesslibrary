@@ -1,11 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              xmlns:vm="using:ChineseChess.App.ViewModels"
              xmlns:views="using:ChineseChess.App.Views"
              x:Class="ChineseChess.App.Views.ReviewView"
              x:DataType="vm:ReviewViewModel">
     <Grid Background="#D9000000">
-        <Border Background="{DynamicResource Surface}" CornerRadius="12" Width="760" Padding="24"
+        <Border Background="{arc:ArcDesignTokenResource Surface}" CornerRadius="12" Width="760" Padding="24"
                 HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel Spacing="12">
                 <TextBlock Text="{Binding Title}" FontSize="24" />
@@ -27,7 +28,7 @@
                     <StackPanel Grid.Column="1" Spacing="8" Margin="16,0,0,0">
                         <TextBlock Text="{Binding TipTitle}" FontSize="18" />
                         <TextBlock Text="{Binding TipBody}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding TipNext}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" />
+                        <TextBlock Text="{Binding TipNext}" TextWrapping="Wrap" Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
                         <Button Content="我来试试" Command="{Binding TryItCommand}" />
                     </StackPanel>
                 </Grid>

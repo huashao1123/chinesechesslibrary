@@ -1,9 +1,10 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              xmlns:vm="using:ChineseChess.App.ViewModels"
              x:Class="ChineseChess.App.Views.PuzzleListView"
              x:DataType="vm:PuzzleListViewModel">
-    <StackPanel Margin="48" Spacing="16" Background="{DynamicResource Background}">
+    <StackPanel Margin="48" Spacing="16" Background="{arc:ArcDesignTokenResource Background}">
         <DockPanel>
             <Button Content="← 杀法闯关" Command="{Binding BackCommand}" DockPanel.Dock="Left" />
             <TextBlock Text="{Binding Progress}" FontSize="18" HorizontalAlignment="Right" />

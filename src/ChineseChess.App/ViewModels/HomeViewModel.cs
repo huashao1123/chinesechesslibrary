@@ -19,6 +19,9 @@ public sealed partial class HomeViewModel : ViewModelBase
     [ObservableProperty] private string _mainTitle = "开始第一局";
     [ObservableProperty] private string _mainSubtitle = "先选个对手";
     [ObservableProperty] private bool _showLevelPicker;
+    [ObservableProperty] private int _selectedLevelIndex = -1;
+    [ObservableProperty] private string _themeLabel = "浅色";
+    [ObservableProperty] private string _footerStatus = "象棋小馆 · 离线人机对弈";
     [ObservableProperty] private bool _dbAvailable = App.DbAvailable;
     [ObservableProperty] private string _puzzleProgress = "";
     /// <summary>一次性提示（如「首局免休息」说明），进入首页时由 MainViewModel 设置。</summary>
@@ -31,6 +34,18 @@ public sealed partial class HomeViewModel : ViewModelBase
 
     public IReadOnlyList<string> LevelNames => AiLevel.All.Select(l => l.Name).ToArray();
     public IReadOnlyList<string> LevelSubtitles => ["刚学棋，会漏看", "和你差不多", "有点强，要认真想", "很强，输了不丢人"];
+
+    /// <summary>主卡片按钮文案：有未完成对局时直接继续，否则展开难度选择。</summary>
+    public string MainActionText => HasUnfinished ? "继续对局" : "开始对弈";
+
+    /// <summary>主题按钮文案（当前模式的简短说明）。</summary>
+    public string ThemeButtonText => ThemeLabel;
+
+    partial void OnHasUnfinishedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(MainActionText));
+        if (!value) FooterStatus = "选个对手，下一盘马上开始";
+    }
 
     public HomeViewModel(MainViewModel main, GameRepository games, SettingsRepository settings, ContentProvider content, PuzzleRepository puzzles)
     {
@@ -53,6 +68,12 @@ public sealed partial class HomeViewModel : ViewModelBase
             MainTitle = "开始新的一局";
 
         RefreshPuzzleProgress();
+        ThemeLabel = App.Theme?.Mode switch
+        {
+            Services.ThemeService.Dark => "深色",
+            Services.ThemeService.System => "跟随系统",
+            _ => "浅色"
+        };
     }
 
     /// <summary>
@@ -79,15 +100,59 @@ public sealed partial class HomeViewModel : ViewModelBase
         ShowLevelPicker = !ShowLevelPicker;
     }
 
-    [RelayCommand]
-    private void PickLevel(string index)
+    /// <summary>按档位开新局：写难度设置并交给主 VM 开局。</summary>
+    private void StartAtLevel(int level)
     {
-        if (!DbAvailable) return;
-        if (!int.TryParse(index, out var i) || i is < 0 or > 3) return;
-        _settings.SetInt("difficulty", i);
+        _settings.SetInt("difficulty", level);
         _settings.Set("difficulty_manual_override", "1");
         _settings.Set("first_run", "0");
-        _main.StartNewGame(i);
+        _main.StartNewGame(level);
+    }
+
+    /// <summary>
+    /// 难度分段控件的选中项变化（TwoWay 绑定）：只有难度选择区已展开、选中 0-3、
+    /// 且允许开局时才按该档开新局；其余情况一律复位为 -1，避免控件自选首项导致误开局
+    /// 或同一档被重复触发。
+    /// </summary>
+    partial void OnSelectedLevelIndexChanged(int value)
+    {
+        if (value is < 0 or > 3) return;
+        if (!ShowLevelPicker || !DbAvailable || HasUnfinished)
+        {
+            SelectedLevelIndex = -1;
+            return;
+        }
+
+        ShowLevelPicker = false;
+        SelectedLevelIndex = -1;
+        StartAtLevel(value);
+    }
+
+    /// <summary>主题按钮：在浅色 / 深色 / 跟随系统之间循环，立即生效。</summary>
+    [RelayCommand]
+    private void ToggleTheme()
+    {
+        var next = ThemeLabel switch
+        {
+            "浅色" => Services.ThemeService.Dark,
+            "深色" => Services.ThemeService.System,
+            _ => Services.ThemeService.Light
+        };
+        App.Theme?.SetMode(next);
+        ThemeLabel = next switch
+        {
+            Services.ThemeService.Dark => "深色",
+            Services.ThemeService.System => "跟随系统",
+            _ => "浅色"
+        };
+        FooterStatus = $"主题已切换：{ThemeLabel}";
+    }
+
+    [RelayCommand]
+    private void CancelLevelPicker()
+    {
+        SelectedLevelIndex = -1;
+        ShowLevelPicker = false;
     }
 
     [RelayCommand] private void MyGames() { if (DbAvailable) _main.ShowMyGames(); }

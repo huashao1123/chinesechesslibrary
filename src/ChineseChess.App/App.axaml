@@ -8,6 +8,7 @@
              RequestedThemeVariant="Light">
     <Application.Styles>
         <FluentTheme />
+        <StyleInclude Source="avares://ChineseChess.App/Styles/AppStyles.axaml" />
     </Application.Styles>
     <!-- 托盘图标必须声明在 Application 级别（TrayIcon.Icons），运行时才 new 一个不会注册进系统托盘。 -->
     <TrayIcon.Icons>
