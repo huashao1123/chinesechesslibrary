@@ -141,19 +141,45 @@ public sealed partial class MainViewModel : ObservableObject
                 _settings.SetInt("difficulty", adjusted.LevelIndex);
         }
 
-        // 休息时长固定 5 分钟（产品要求）；旧版本存在数据库的 10/15 分钟设置一律忽略，
-        // 同时把键值写回 300，避免设置页回显与实际不符。
-        const int total = 300;
-        _settings.SetInt("rest_seconds", total);
-        // Start() 内部会把 FirstGameDone 置 true，所以必须先读取是否属于「首局免休息」。
+        // 强制休息新规：上次休息后累计满 10 局，或累计游戏时长满 45 分钟 → 休息 10 分钟。
+        // 计数器在休息开始时清零，休息后重新累计。首局仍免休息。
         var firstGameExempt = _restGuard.IsFirstGameRestExempt;
-        var resting = _restGuard.Start(total);
-        if (resting) ShowRest();
+        var games = _settings.GetInt("rest_session_games", 0);
+        var seconds = _settings.GetInt("rest_session_seconds", 0);
+
+        if (!firstGameExempt)
+        {
+            games++;
+            // 本局时长：StartedAtUtc 是 UTC，与 UTC 现在相减，避免时区偏移。
+            var record = _games.Load(gameId);
+            if (record is not null)
+            {
+                var played = (DateTime.UtcNow - record.StartedAtUtc).TotalSeconds;
+                seconds += (int)Math.Clamp(played, 0, 45 * 60);
+            }
+        }
+
+        const int gamesLimit = 10;
+        const int secondsLimit = 45 * 60;
+        const int restSeconds = 10 * 60;
+        var needRest = !firstGameExempt && (games >= gamesLimit || seconds >= secondsLimit);
+
+        if (needRest)
+        {
+            // 开始休息即清零计数，休息结束后重新累计。
+            _settings.SetInt("rest_session_games", 0);
+            _settings.SetInt("rest_session_seconds", 0);
+            _settings.SetInt("rest_seconds", restSeconds);
+            _restGuard.Start(restSeconds);
+            ShowRest();
+        }
         else
         {
-            // 首局免休息时给一次性说明，避免用户以为「说好的休息页没出现」。
+            if (firstGameExempt) _restGuard.MarkFirstGameDone();   // 首局免休息，但要解除豁免
+            _settings.SetInt("rest_session_games", games);
+            _settings.SetInt("rest_session_seconds", seconds);
             var notice = firstGameExempt
-                ? "第一局辛苦啦！这一局不用休息，从下一局开始我们会在每局之后提醒你歇一会儿。"
+                ? "第一局辛苦啦！攒够 10 局或玩满 45 分钟，我们会提醒你歇 10 分钟。"
                 : null;
             ShowHome(notice);
         }

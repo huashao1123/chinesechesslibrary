@@ -17,6 +17,15 @@ public sealed class RestGuard
         _store = store;
     }
 
+    /// <summary>标记首局已完成（首局免休息但要解除豁免，否则下一局仍会被当成首局）。</summary>
+    public void MarkFirstGameDone()
+    {
+        var state = _store.Load();
+        if (state.FirstGameDone) return;
+        state.FirstGameDone = true;
+        _store.Save(state);
+    }
+
     /// <summary>首局免休息；否则开始休息（时长秒）。</summary>
     public bool Start(int totalSeconds)
     {
