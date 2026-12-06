@@ -40,6 +40,11 @@ public sealed partial class GameViewModel : ViewModelBase
     [ObservableProperty] private string _opponentSideText = "黑方";
     [ObservableProperty] private string _elapsedText = "00:00";
     [ObservableProperty] private string _saveStatus = "";
+    // 终局结算面板（类天天象棋的胜负遮罩）
+    [ObservableProperty] private bool _showResult;
+    [ObservableProperty] private bool _resultIsWin;
+    [ObservableProperty] private string _resultTitle = "";
+    [ObservableProperty] private string _resultReason = "";
 
     private readonly System.Diagnostics.Stopwatch _elapsed = System.Diagnostics.Stopwatch.StartNew();
     // 对局时间必须由独立定时器每秒驱动；只在走子后的 SyncBoard 里赋值会让数字静止。
@@ -253,8 +258,39 @@ public sealed partial class GameViewModel : ViewModelBase
     {
         _sound.Play(_session.Status.Result == GameResult.Draw ? SoundService.Cue.Move :
             (_session.Status.Result == GameResult.RedWin) == (_session.PlayerSide == Side.Red) ? SoundService.Cue.Win : SoundService.Cue.Lose);
-        _main.FinishGame(_session);
+
+        var record = _main.FinishGame(_session);
+        _finishedGameId = record.Id;
+        ShowResult = true;
+        ResultIsWin = _session.Status.Result != GameResult.Draw &&
+            (_session.Status.Result == GameResult.RedWin) == (_session.PlayerSide == Side.Red);
+        ResultTitle = ResultText();
+        ResultReason = _session.Status.Reason switch
+        {
+            GameEndReason.Checkmate => "把对方将住了",
+            GameEndReason.Stalemate => "对方没子可走了",
+            GameEndReason.Resign => "这盘认输了",
+            GameEndReason.Repetition => "三次重复局面",
+            GameEndReason.SixtyMoves => "太久没吃子",
+            _ => "这盘结束了"
+        };
+        SaveStatus = $"已保存 · 第 {_session.MoveCount} 手";
+        _clock.Stop();
     }
+
+    private Guid _finishedGameId;
+
+    /// <summary>结算面板「看复盘」：先收起遮罩，再交给主 VM 切页（状态机在那时转移）。</summary>
+    [RelayCommand]
+    private void GoReview()
+    {
+        ShowResult = false;
+        if (_finishedGameId != Guid.Empty) _main.ShowReview(_finishedGameId);
+    }
+
+    /// <summary>结算面板「回首页」：终局经复盘/休息流程由主 VM 统一处理。</summary>
+    [RelayCommand]
+    private void ResultExit() => ExitGame();
 
     [RelayCommand]
     private void RequestUndo() => ShowUndoReason = true;
@@ -340,6 +376,14 @@ public sealed partial class GameViewModel : ViewModelBase
     private void ExitGame()
     {
         _aiCts?.Cancel();
+        // 已终局：结算面板上的「回首页」直接走复盘/休息流程，不能重复 Resign/Finish。
+        if (_session.IsOver)
+        {
+            ShowResult = false;
+            if (_finishedGameId != Guid.Empty) _main.ShowReview(_finishedGameId);
+            else _main.ShowHome();
+            return;
+        }
         if (_session.MoveCount >= 10) { _session.Resign(); Finish(); }
         else _main.ShowHome();
     }

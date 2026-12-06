@@ -93,16 +93,29 @@ public sealed partial class MainViewModel : ObservableObject
         Current = new GameViewModel(this, session, _engine, _games, _settings, _content, _sound);
     }
 
-    /// <summary>终局 → 复盘占位（M1）→ 休息。</summary>
-    public void FinishGame(GameSession session)
+    /// <summary>
+    /// 终局：只落库，不立刻跳页——让对局页先显示胜负结算遮罩。
+    /// 状态机保持在 Playing；用户点「看复盘」时才由 <see cref="ShowReview"/> 转到 Reviewing。
+    /// </summary>
+    public GameRecord FinishGame(GameSession session)
     {
-        if (Machine.Current != AppState.Playing) return;
-        Machine.TransitionTo(AppState.Reviewing);
-        State = Machine.Current;
+        if (Machine.Current != AppState.Playing)
+            return session.ToGameRecord(session.Level.Name);
 
         var record = session.ToGameRecord(session.Level.Name);
         _games.Finish(record);
+        return record;
+    }
 
+    /// <summary>从对局结算面板进入复盘（唯一的状态转移入口）。</summary>
+    public void ShowReview(Guid gameId)
+    {
+        if (Machine.Current == AppState.Playing) Machine.TransitionTo(AppState.Reviewing);
+        if (Machine.Current != AppState.Reviewing) return;
+        State = Machine.Current;
+
+        var record = _games.Load(gameId);
+        if (record is null) { ShowHome(); return; }
         SetCurrent(new ReviewViewModel(this, record, _games, _content));
     }
 

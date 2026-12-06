@@ -8,16 +8,50 @@
     <Grid Background="{arc:ArcDesignTokenResource Background}">
         <!-- 棋盘 + 右侧面板 320px；棋盘由 Viewbox 等比缩放，面板可独立滚动 -->
         <Grid ColumnDefinitions="*,320" x:Name="RootGrid">
-            <!-- 棋盘区：Viewport 保持 8:9 比例，BoardView 自身按可用空间缩放 -->
-            <Border Grid.Column="0" Classes="card" Margin="20" Padding="12"
-                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                <Viewbox Stretch="Uniform" StretchDirection="Both" HorizontalAlignment="Center"
-                         VerticalAlignment="Center">
-                    <views:BoardView Width="640" Height="720"
-                                     State="{Binding Board}"
-                                     CellClicked="{Binding OnCellClicked}" />
-                </Viewbox>
-            </Border>
+            <!-- 棋盘区：棋盘 + 终局结算遮罩叠放 -->
+            <Grid Grid.Column="0" Margin="20">
+                <Border Classes="card" Padding="12"
+                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                    <Viewbox Stretch="Uniform" StretchDirection="Both" HorizontalAlignment="Center"
+                             VerticalAlignment="Center">
+                        <views:BoardView Width="640" Height="720"
+                                         State="{Binding Board}"
+                                         CellClicked="{Binding OnCellClicked}" />
+                    </Viewbox>
+                </Border>
+
+                <!-- 终局结算（类天天象棋）：胜负大字 + 原因 + 复盘 / 返回 -->
+                <Border IsVisible="{Binding ShowResult}" CornerRadius="14"
+                        Background="#D9000000" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                    <Border Classes="card" MaxWidth="420" Padding="32"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel Spacing="16" HorizontalAlignment="Center">
+                            <TextBlock Text="{Binding ResultTitle}" FontSize="40" FontWeight="Bold"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{arc:ArcDesignTokenResource Success}"
+                                       IsVisible="{Binding ResultIsWin}" />
+                            <TextBlock Text="{Binding ResultTitle}" FontSize="40" FontWeight="Bold"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{arc:ArcDesignTokenResource Danger}"
+                                       IsVisible="{Binding !ResultIsWin}" />
+                            <TextBlock Text="{Binding ResultReason}" FontSize="16"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                            <TextBlock Text="{Binding ElapsedText, StringFormat='用时 {0}'}"
+                                       FontSize="15" HorizontalAlignment="Center"
+                                       FontFamily="Consolas, monospace"
+                                       Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,12,0,0"
+                                        HorizontalAlignment="Center">
+                                <arc:Button Content="看复盘" Command="{Binding GoReviewCommand}"
+                                            Variant="Primary" MinWidth="120" />
+                                <arc:Button Content="回首页" Command="{Binding ResultExitCommand}"
+                                            Variant="Secondary" MinWidth="120" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Border>
+            </Grid>
 
             <!-- 操作面板：滚动容器保证矮窗口下按钮不被截断 -->
             <Border Grid.Column="1" Background="{arc:ArcDesignTokenResource Surface}" Padding="18"

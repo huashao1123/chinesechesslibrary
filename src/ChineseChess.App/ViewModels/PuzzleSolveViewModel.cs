@@ -26,6 +26,11 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
     [ObservableProperty] private int _stars;
     [ObservableProperty] private string _resultText = "";
     [ObservableProperty] private DateTime _startedAt = DateTime.UtcNow;
+    // 闯关结算遮罩 + 下一关导航
+    [ObservableProperty] private bool _showResultOverlay;
+    [ObservableProperty] private bool _hasNextLevel;
+    [ObservableProperty] private string _nextLevelLabel = "下一关";
+    [ObservableProperty] private string _starText = "";
 
     public PuzzleSolveViewModel(MainViewModel main, string id,
         (string Fen, int SideToMove, int MateIn, string Solution) puzzle, PuzzleRepository puzzles, SoundService sound)
@@ -109,6 +114,9 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
         {
             Solved = true;
             Stars = _usedHint || _session.Mistakes >= 2 ? 1 : _session.Mistakes == 1 ? 2 : 3;
+            StarText = new string('★', Stars) + new string('☆', 3 - Stars);
+            ShowResultOverlay = true;
+            RefreshNextLevel();
             ResultText = Stars switch
             {
                 3 => $"{_mateIn} 步搞定，漂亮。",
@@ -124,6 +132,8 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
         {
             // 攻方走满规定手数仍未取胜：判失败并给出重试出口，界面不再接受走子。
             Status = "这次没将死";
+            ShowResultOverlay = true;
+            StarText = "";
             ResultText = "差一点，点「重来」换个思路再试。";
             _puzzles.RecordAttempt(_puzzleId, StartedAt, false, 0, _session.AttackerMoves,
                 (long)(DateTime.UtcNow - StartedAt).TotalMilliseconds);
@@ -193,6 +203,7 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
         var pos = _puzzles.GetPuzzle(_puzzleId);
         _usedHint = false; _hintLevel = 0;
         Solved = false; HasResult = false; Stars = 0; Hint = ""; ResultText = "";
+        ShowResultOverlay = false; StarText = ""; HasNextLevel = false;
         Status = $"{_mateIn} 步之内将死";
         StartedAt = DateTime.UtcNow;
         if (pos is not null)
@@ -205,6 +216,46 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
             _session = new PuzzleSession(Fen.Initial, Side.Red, _mateIn, []);
         }
         Refresh();
+    }
+
+    /// <summary>从题库顺序里找当前关的下一关，供结算面板显示「下一关」。</summary>
+    private void RefreshNextLevel()
+    {
+        var list = _puzzles.ListPuzzles();
+        var index = -1;
+        for (var i = 0; i < list.Count; i++)
+            if (list[i].Id == _puzzleId) { index = i; break; }
+
+        HasNextLevel = index >= 0 && index + 1 < list.Count;
+        NextLevelLabel = HasNextLevel ? $"下一关 · {list[index + 1].Id}" : "回到关卡列表";
+    }
+
+    /// <summary>结算面板「下一关」：通关后进入题库顺序里的下一关；失败时按钮变成「回关卡列表」。</summary>
+    [RelayCommand]
+    private void NextLevel()
+    {
+        ShowResultOverlay = false;
+        if (!Solved || !HasNextLevel) { _main.ShowPuzzles(); return; }
+
+        var list = _puzzles.ListPuzzles();
+        var index = -1;
+        for (var i = 0; i < list.Count; i++)
+            if (list[i].Id == _puzzleId) { index = i; break; }
+        if (index < 0 || index + 1 >= list.Count) { _main.ShowPuzzles(); return; }
+
+        var nextId = list[index + 1].Id;
+        if (_puzzles.GetPuzzle(nextId) is { } puzzle)
+            _main.ShowPuzzleSolve(nextId, puzzle);
+        else
+            _main.ShowPuzzles();
+    }
+
+    /// <summary>结算面板「再试一次」：重置本关并收起遮罩。</summary>
+    [RelayCommand]
+    private void RetryFromResult()
+    {
+        ShowResultOverlay = false;
+        Restart();
     }
 
     [RelayCommand] private void Back() => _main.ShowPuzzles();
