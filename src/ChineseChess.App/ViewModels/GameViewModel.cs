@@ -45,6 +45,9 @@ public sealed partial class GameViewModel : ViewModelBase
     [ObservableProperty] private bool _resultIsWin;
     [ObservableProperty] private string _resultTitle = "";
     [ObservableProperty] private string _resultReason = "";
+    // 提示功能：每局 3 次，后台算最佳着法并高亮，不改变棋局。
+    [ObservableProperty] private int _hintRemaining = 3;
+    [ObservableProperty] private bool _canHint = true;
 
     private readonly System.Diagnostics.Stopwatch _elapsed = System.Diagnostics.Stopwatch.StartNew();
     // 对局时间必须由独立定时器每秒驱动；只在走子后的 SyncBoard 里赋值会让数字静止。
@@ -87,12 +90,14 @@ public sealed partial class GameViewModel : ViewModelBase
             Selected = selected,
             LegalTargets = legalTargets ?? [],
             LastMove = _session.Moves.Count > 0 ? _session.Moves[^1].Move : null,
-            CheckedKing = king
+            CheckedKing = king,
+            HintMove = _currentHint
         };
         MoveNumber = _session.MoveCount;
         RefreshElapsed();
         UndoRemaining = _session.UndoRemaining;
         CanUndo = !IsThinking && !_session.IsOver && UndoRemaining > 0;
+        CanHint = !IsThinking && !_session.IsOver && HintRemaining > 0 && _session.SideToMove == _session.PlayerSide;
         StatusText = _session.IsOver ? ResultText() : inCheck ? "你被将军了" : IsThinking ? "他正在想…" : "轮到你走";
         CapturedByPlayer = string.Join(" ", _session.Moves.Where(m => m.Move.From >= 0 && m.Captured < 0).Select(m => Piece.NameOf(m.Captured)));
         CapturedByAi = string.Join(" ", _session.Moves.Where(m => m.Captured > 0).Select(m => Piece.NameOf(m.Captured)));
@@ -179,6 +184,7 @@ public sealed partial class GameViewModel : ViewModelBase
 
     private void ApplyPlayerMove(Move move)
     {
+        _currentHint = null;   // 走了新棋，旧提示作废
         var before = Evaluation.Evaluate(_session.Board, Side.Red);
         var afterBoard = _session.Board.Clone();
         var captured = MoveGenerator.MakeMove(afterBoard, move);
@@ -197,6 +203,7 @@ public sealed partial class GameViewModel : ViewModelBase
 
     private async Task ThinkAndPlayAsync()
     {
+        var thinkStarted = DateTime.UtcNow;   // 保证对手「想」至少 1 秒，走棋不突兀
         _aiCts?.Cancel();
         // 捕获本次搜索自己的令牌：await 之后实例字段可能已被新一轮搜索替换，
         // 用旧延续去读 _aiCts 会误判取消状态，甚至把过期着法落到新局面上。
@@ -221,6 +228,10 @@ public sealed partial class GameViewModel : ViewModelBase
         {
             var snapshot = _session.Board.Clone();
             var result = await _engine.FindBestMoveAsync(snapshot, _session.SideToMove, _session.Level, cts.Token);
+            // 低难度引擎算得太快（几百毫秒），补足到 1 秒再落子，孩子才看得清对方「在想」。
+            var elapsed = DateTime.UtcNow - thinkStarted;
+            if (elapsed < TimeSpan.FromSeconds(1))
+                await Task.Delay(TimeSpan.FromSeconds(1) - elapsed, cts.Token);
             if (!_disposed && !cts.IsCancellationRequested && result.BestMove != default)
             {
                 var legal = new List<Move>(64);
@@ -279,6 +290,7 @@ public sealed partial class GameViewModel : ViewModelBase
     }
 
     private Guid _finishedGameId;
+    private Move? _currentHint;   // 当前提示着法；走子或悔棋后清除
 
     /// <summary>结算面板「看复盘」：先收起遮罩，再交给主 VM 切页（状态机在那时转移）。</summary>
     [RelayCommand]
@@ -291,6 +303,48 @@ public sealed partial class GameViewModel : ViewModelBase
     /// <summary>结算面板「回首页」：终局经复盘/休息流程由主 VM 统一处理。</summary>
     [RelayCommand]
     private void ResultExit() => ExitGame();
+
+    /// <summary>
+    /// 提示：每局 3 次。后台用当前难度引擎算一步好棋，只在棋盘上高亮，不替玩家走。
+    /// 高亮持续到玩家走棋 / 悔棋 / 重开为止。
+    /// </summary>
+    [RelayCommand]
+    private async Task GiveHintAsync()
+    {
+        if (!CanHint) return;
+        CanHint = false;
+        HintRemaining--;
+        OnPropertyChanged(nameof(HintRemaining));
+        Hint = "看看绿色的子，想想怎么走…";
+        StatusText = "正在想个好走法…";
+
+        var cts = new CancellationTokenSource();
+        var moveCountAtRequest = _session.MoveCount;   // 计算期间若玩家走了棋，旧提示作废
+        try
+        {
+            var snapshot = _session.Board.Clone();
+            var result = await _engine.FindBestMoveAsync(snapshot, _session.SideToMove, _session.Level, cts.Token);
+            if (!_disposed && !cts.IsCancellationRequested && _session.MoveCount == moveCountAtRequest && result.BestMove != default)
+            {
+                var legal = new List<Move>(64);
+                MoveGenerator.GenerateLegalMoves(_session.Board, _session.SideToMove, legal);
+                var chosen = legal.Contains(result.BestMove) ? result.BestMove : legal.FirstOrDefault();
+                if (chosen != default)
+                {
+                    _currentHint = chosen;
+                    SyncBoard();
+                    Hint = $"试试：{Notation.Square(chosen.From)} → {Notation.Square(chosen.To)}";
+                    StatusText = "轮到你走";
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            cts.Dispose();
+            if (!_disposed) SyncBoard();
+        }
+    }
 
     [RelayCommand]
     private void RequestUndo() => ShowUndoReason = true;
@@ -306,6 +360,7 @@ public sealed partial class GameViewModel : ViewModelBase
             return;
         }
         _aiCts?.Cancel();
+        _currentHint = null;   // 悔棋后局面变了，旧提示作废
         var r = (UndoReason)n;
         try
         {

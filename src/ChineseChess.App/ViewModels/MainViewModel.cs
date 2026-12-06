@@ -141,7 +141,10 @@ public sealed partial class MainViewModel : ObservableObject
                 _settings.SetInt("difficulty", adjusted.LevelIndex);
         }
 
-        var total = _settings.GetInt("rest_seconds", 600);
+        // 休息时长固定 5 分钟（产品要求）；旧版本存在数据库的 10/15 分钟设置一律忽略，
+        // 同时把键值写回 300，避免设置页回显与实际不符。
+        const int total = 300;
+        _settings.SetInt("rest_seconds", total);
         // Start() 内部会把 FirstGameDone 置 true，所以必须先读取是否属于「首局免休息」。
         var firstGameExempt = _restGuard.IsFirstGameRestExempt;
         var resting = _restGuard.Start(total);

@@ -72,7 +72,7 @@ public sealed partial class ReplayViewModel : ViewModelBase
             3 => "和",
             _ => "没下完"
         };
-        StartedText = record.StartedAtUtc.ToString("MM月dd日 HH:mm");
+        StartedText = record.StartedAtUtc.ToLocalTime().ToString("MM月dd日 HH:mm");
         PlayerSideText = record.PlayerSide == Side.Red ? "红方" : "黑方";
         MetaText = $"共 {record.Moves.Count} 手 · 悔 {record.UndoCount} 次";
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(SpeedIntervalsMs[SpeedIndex]) };

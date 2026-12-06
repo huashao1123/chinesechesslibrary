@@ -12,6 +12,9 @@ public sealed class BoardRenderState
     public int CheckedKing { get; set; } = -1;
     public bool IsInteractive { get; set; } = true;
 
+    /// <summary>提示着法：高亮「从哪走到哪」，由提示按钮写入，不改动棋局。</summary>
+    public Move? HintMove { get; set; }
+
     /// <summary>复盘三层高亮（M2 用）。</summary>
     public int[] ThreatSquares { get; set; } = [];
     public int[] SuggestedSquares { get; set; } = [];

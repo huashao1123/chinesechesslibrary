@@ -76,7 +76,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _db = db;
         _sound = sound;
         _closeBehavior = closeBehavior;
-        _restMinutes = settings.GetInt("rest_seconds", 600) / 60;
+        _restMinutes = 5;   // 休息固定 5 分钟，不再从数据库读取历史设置
         _soundEnabled = settings.GetBool("sound_enabled", true);
         _autoDifficulty = settings.GetBool("auto_difficulty", true);
         _playerSide = settings.Get("player_side", "red");

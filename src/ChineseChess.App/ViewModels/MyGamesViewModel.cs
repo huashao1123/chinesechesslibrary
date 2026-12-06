@@ -98,7 +98,7 @@ public sealed partial class MyGamesViewModel : ViewModelBase
 
     /// <summary>一行摘要。result=0 是没下完的对局，原实现会把它显示成「和」。</summary>
     private static string Format(GameRecord r) =>
-        $"{r.StartedAtUtc:MM月dd日 HH:mm} · {ResultText(r.Result)} · {r.AiLevelName} · {r.MoveCount} 手 · 悔 {r.UndoCount} 次";
+        $"{r.StartedAtUtc.ToLocalTime():MM月dd日 HH:mm} · {ResultText(r.Result)} · {r.AiLevelName} · {r.MoveCount} 手 · 悔 {r.UndoCount} 次";
 
     private static string ResultText(int result) => result switch
     {

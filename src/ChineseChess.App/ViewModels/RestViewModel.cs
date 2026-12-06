@@ -33,7 +33,7 @@ public sealed partial class RestViewModel : ViewModelBase
 
         var records = games.ListGames(0, 5);
         RecentGames = records.Select(r => new RestGameItem(r.Id,
-            $"{r.StartedAtUtc:MM月dd日 HH:mm} · {(r.Result == 1 ? "赢" : r.Result == 2 ? "输" : "和")} · {r.AiLevelName} · {r.MoveCount} 手")).ToArray();
+            $"{r.StartedAtUtc.ToLocalTime():MM月dd日 HH:mm} · {(r.Result == 1 ? "赢" : r.Result == 2 ? "输" : "和")} · {r.AiLevelName} · {r.MoveCount} 手")).ToArray();
         if (records.Count == 0) Message = "歇会儿。等会儿再下一盘。";
         else if (records[0].Result == 2) Message = "歇会儿。看看上次那盘是怎么输的。";
 

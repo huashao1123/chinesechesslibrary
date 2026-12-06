@@ -109,6 +109,10 @@
                         <Separator Margin="0,4" />
 
                         <!-- 主要操作 -->
+                        <arc:Button Content="{Binding HintRemaining, StringFormat='提示（剩 {0} 次）'}"
+                                    IsEnabled="{Binding CanHint}"
+                                    Command="{Binding GiveHintCommand}"
+                                    Variant="Primary" HorizontalAlignment="Stretch" />
                         <arc:Button Content="{Binding UndoRemaining, StringFormat='悔棋（剩 {0}）'}"
                                     IsVisible="{Binding CanUndo}"
                                     Command="{Binding RequestUndoCommand}"

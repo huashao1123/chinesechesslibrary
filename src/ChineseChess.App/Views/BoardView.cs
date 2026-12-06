@@ -49,6 +49,9 @@ public sealed class BoardView : Control
         var redBrush = new SolidColorBrush(Color.Parse("#C62828"));
         var blackBrush = new SolidColorBrush(Color.Parse("#212121"));
         var accentBrush = new SolidColorBrush(Color.Parse("#1976D2"));
+        var lastMoveFromBrush = new SolidColorBrush(Color.Parse("#9E9E9E"));
+        var lastMoveToBrush = new SolidColorBrush(Color.Parse("#EF6C00"));
+        var hintBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
         var pieceBg = new SolidColorBrush(Colors.White);
 
         // 1. 棋盘底
@@ -89,9 +92,13 @@ public sealed class BoardView : Control
         // 3. 高亮层：选中 / 合法点 / 上一步 / 将军 / 复盘三层
         if (state.LastMove is { } last)
         {
-            DrawSquare(context, last.From, size, new Pen(textBrush, 2));
-            DrawSquare(context, last.To, size, new Pen(textBrush, 2));
+            // 刚走过的棋子：起点灰色、终点醒目橙色，让「对方走了哪一步」一眼可见。
+            DrawSquare(context, last.From, size, new Pen(lastMoveFromBrush, 2));
+            DrawSquare(context, last.To, size, new Pen(lastMoveToBrush, 3));
         }
+        // 提示着法的方框画在高亮层；圆环在棋子之后叠加（见下方），避免被棋子盖住。
+        if (state.HintMove is { } hint)
+            DrawSquare(context, hint.To, size, new Pen(hintBrush, 3));
         if (state.Selected >= 0) DrawSquare(context, state.Selected, size, new Pen(accentBrush, 3));
         foreach (var t in state.LegalTargets)
         {
@@ -140,6 +147,13 @@ public sealed class BoardView : Control
             var text = new FormattedText(Piece.NameOf(value), System.Globalization.CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight, riverType, size * 0.56, edge);
             context.DrawText(text, new Point(pos.X - text.Width / 2, pos.Y - text.Height / 2));
+        }
+
+        // 提示起点圆环：棋子画完后叠加，绿色包住要走的棋子。
+        if (state.HintMove is { } hintMove)
+        {
+            var from = Position(hintMove.From, size);
+            context.DrawEllipse(null, new Pen(hintBrush, 3), from, size * 0.48, size * 0.48);
         }
     }
 

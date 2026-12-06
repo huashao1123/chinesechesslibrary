@@ -65,11 +65,11 @@
                 <StackPanel Spacing="12">
                     <TextBlock Text="休息与窗口" Classes="sectionTitle" />
                     <Grid ColumnDefinitions="240,*" RowDefinitions="Auto,Auto" Margin="0,4">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="休息时间（长按 3 秒才能改）" Classes="muted" VerticalAlignment="Center" />
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="休息时间" Classes="muted" VerticalAlignment="Center" />
                         <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="5"><TextBlock Text="5 分钟" /></arc:HoldToConfirm>
-                            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="10"><TextBlock Text="10 分钟" /></arc:HoldToConfirm>
-                            <arc:HoldToConfirm HoldDuration="0:0:3" Icon="{x:Null}" Command="{Binding ChangeRestCommand}" CommandParameter="15"><TextBlock Text="15 分钟" /></arc:HoldToConfirm>
+                            <Border Classes="softCard" Padding="12,6" VerticalAlignment="Center">
+                                <TextBlock Text="5 分钟（每局后固定休息）" Classes="muted" />
+                            </Border>
                         </StackPanel>
                         <TextBlock Grid.Row="1" Grid.Column="0" Text="关闭窗口时" Classes="muted" VerticalAlignment="Center" Margin="0,10,0,0" />
                         <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
