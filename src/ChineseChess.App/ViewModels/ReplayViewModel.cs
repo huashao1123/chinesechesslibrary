@@ -50,9 +50,15 @@ public sealed partial class ReplayViewModel : ViewModelBase
 
     public string PlayButtonText => IsPlaying ? "暂停" : "播放";
 
-    public ReplayViewModel(MainViewModel main, GameRecord record)
+    private readonly bool _fromRest;
+
+    /// <summary>返回按钮文案：从休息页进来时显示「返回休息」，避免误导孩子硬锁已解除。</summary>
+    public string BackButtonText => _fromRest ? "← 返回休息" : "← 返回首页";
+
+    public ReplayViewModel(MainViewModel main, GameRecord record, bool fromRest = false)
     {
         _main = main;
+        _fromRest = fromRest;
         _moves = record.Moves;
         _cursor = new ReplayCursor(record.Moves);
         MaxPly = record.Moves.Count;
@@ -199,7 +205,13 @@ public sealed partial class ReplayViewModel : ViewModelBase
 
     partial void OnIsPlayingChanged(bool value) => OnPropertyChanged(nameof(PlayButtonText));
 
-    [RelayCommand] private void Back() { StopPlay(); _main.ShowHome(); }
+    [RelayCommand]
+    private void Back()
+    {
+        StopPlay();
+        if (_fromRest) _main.ShowRest();
+        else _main.ShowHome();
+    }
 
     public override void Dispose()
     {

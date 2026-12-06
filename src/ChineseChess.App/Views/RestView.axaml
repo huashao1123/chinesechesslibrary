@@ -23,11 +23,22 @@
             <TextBlock Grid.Row="1" Text="{Binding Message}" FontSize="18" HorizontalAlignment="Center"
                        TextWrapping="Wrap" Margin="0,4,0,20" />
 
-            <!-- 最近棋谱（只读） -->
-            <TextBlock Grid.Row="2" Text="最近的棋谱" Classes="sectionTitle" Margin="0,0,0,10" />
+            <!-- 最近棋谱：点开进入只读回放（返回时回休息页，不绕过硬锁） -->
+            <TextBlock Grid.Row="2" Text="最近的棋谱 · 点开看看" Classes="sectionTitle" Margin="0,0,0,10" />
             <Border Grid.Row="3" Classes="card" Padding="8" Margin="0,0,0,16">
-                <ListBox ItemsSource="{Binding RecentGames}" Background="Transparent"
-                         BorderThickness="0" MaxHeight="280" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="280">
+                    <ItemsControl ItemsSource="{Binding RecentGames}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:RestGameItem">
+                                <arc:Button Content="{Binding Display}"
+                                            Command="{Binding $parent[ItemsControl].((vm:RestViewModel)DataContext).OpenGameCommand}"
+                                            CommandParameter="{Binding}"
+                                            Variant="Ghost" HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Left" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
             </Border>
 
             <!-- 硬锁说明：没有任何跳过 / 关闭按钮 -->

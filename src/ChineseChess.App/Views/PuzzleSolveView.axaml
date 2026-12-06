@@ -60,7 +60,7 @@
                     <Separator />
                     <arc:Button Content="给点提示" Command="{Binding GiveHintCommand}"
                                 Variant="Secondary" HorizontalAlignment="Stretch" />
-                    <!-- 下一关按钮：通关后直接进下一关，未通关时也可跳到列表 -->
+                    <!-- 下一关按钮：无论是否解开当前关，都进入题库里的下一关 -->
                     <arc:Button Content="{Binding NextLevelLabel}" Command="{Binding NextLevelCommand}"
                                 Variant="Primary" HorizontalAlignment="Stretch" />
                     <arc:Button Content="重来" Command="{Binding RestartCommand}"

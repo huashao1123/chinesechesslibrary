@@ -42,6 +42,7 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
         _mateIn = puzzle.MateIn;
         _session = CreateSession(puzzle.Fen, puzzle.SideToMove, puzzle.MateIn, puzzle.Solution);
         Status = $"{_mateIn} 步之内将死";
+        RefreshNextLevel();   // 按钮文案一开始就正确，不能等通关才更新
         Refresh();
     }
 
@@ -203,8 +204,9 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
         var pos = _puzzles.GetPuzzle(_puzzleId);
         _usedHint = false; _hintLevel = 0;
         Solved = false; HasResult = false; Stars = 0; Hint = ""; ResultText = "";
-        ShowResultOverlay = false; StarText = ""; HasNextLevel = false;
+        ShowResultOverlay = false; StarText = "";
         Status = $"{_mateIn} 步之内将死";
+        RefreshNextLevel();
         StartedAt = DateTime.UtcNow;
         if (pos is not null)
         {
@@ -230,22 +232,24 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
         NextLevelLabel = HasNextLevel ? $"下一关 · {list[index + 1].Id}" : "回到关卡列表";
     }
 
-    /// <summary>结算面板「下一关」：通关后进入题库顺序里的下一关；失败时按钮变成「回关卡列表」。</summary>
+    /// <summary>
+    /// 「下一关」：无论当前关是否已解开，都进入题库顺序里的下一关。
+    /// 只有已经是最后一关时才回关卡列表（此时文案也会显示「回到关卡列表」）。
+    /// </summary>
     [RelayCommand]
     private void NextLevel()
     {
         ShowResultOverlay = false;
-        if (!Solved || !HasNextLevel) { _main.ShowPuzzles(); return; }
-
         var list = _puzzles.ListPuzzles();
         var index = -1;
         for (var i = 0; i < list.Count; i++)
             if (list[i].Id == _puzzleId) { index = i; break; }
+        // 没有下一关（最后一关或题目已从题库移除）：回列表。
         if (index < 0 || index + 1 >= list.Count) { _main.ShowPuzzles(); return; }
 
         var nextId = list[index + 1].Id;
-        if (_puzzles.GetPuzzle(nextId) is { } puzzle)
-            _main.ShowPuzzleSolve(nextId, puzzle);
+        if (_puzzles.GetPuzzle(nextId) is { } next)
+            _main.ShowPuzzleSolve(nextId, next);
         else
             _main.ShowPuzzles();
     }

@@ -165,8 +165,9 @@ public sealed partial class MainViewModel : ObservableObject
         SetCurrent(new MyGamesViewModel(this, _games, _content));
     }
 
-    public void ShowReplay(GameRecord record)
-        => SetCurrent(new ReplayViewModel(this, record));
+    /// <summary>打开只读回放。fromRest=true 表示从休息页进入：回放页的返回按钮回休息页，保持硬锁。</summary>
+    public void ShowReplay(GameRecord record, bool fromRest = false)
+        => SetCurrent(new ReplayViewModel(this, record, fromRest));
 
     public void ShowPuzzles()
     {

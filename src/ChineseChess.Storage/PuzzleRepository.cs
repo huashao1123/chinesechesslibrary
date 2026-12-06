@@ -126,13 +126,24 @@ public sealed class PuzzleRepository
             SELECT p.id, p.category, p.difficulty, COALESCE(MAX(a.stars), 0)
             FROM puzzles p LEFT JOIN puzzle_attempts a ON a.puzzle_id = p.id
             WHERE p.is_retired = 0
-            GROUP BY p.id ORDER BY p.category, p.id;
+            GROUP BY p.id;
             """;
         using var reader = cmd.ExecuteReader();
-        var list = new List<(string, string, int, int)>();
+        var list = new List<(string Id, string Category, int Difficulty, int Stars)>();
         while (reader.Read())
             list.Add((reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetInt32(3)));
-        return list;
+        // 关卡按 Id 里的数字排序（P01→P02→…→P28），不能按 category 排：
+        // 中文分类的字典序会把 P23 排在 P17 前面，孩子看到的题目顺序就乱了。
+        return list.OrderBy(p => ParseLevelNumber(p.Id)).ThenBy(p => p.Id, StringComparer.Ordinal).ToArray();
+    }
+
+    private static int ParseLevelNumber(string id)
+    {
+        var i = 0;
+        while (i < id.Length && !char.IsDigit(id[i])) i++;
+        var start = i;
+        while (i < id.Length && char.IsDigit(id[i])) i++;
+        return start < i && int.TryParse(id[start..i], out var n) ? n : int.MaxValue;
     }
 
     /// <summary>读取关卡详情。</summary>

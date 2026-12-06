@@ -95,10 +95,10 @@ public sealed class BoardView : Control
         if (state.Selected >= 0) DrawSquare(context, state.Selected, size, new Pen(accentBrush, 3));
         foreach (var t in state.LegalTargets)
         {
+            // 空格画落点圆点；可吃目标的圆环必须等棋子画完再叠加，否则会被棋子盖住看不见。
+            if (t < 0 || t >= state.Cells.Length || state.Cells[t] != 0) continue;
             var pos = Position(t, size);
-            context.DrawEllipse(t < 90 && state.Cells[t] != 0 ? null : accentBrush,
-                state.Cells[t] != 0 ? new Pen(accentBrush, 3) : null,
-                pos, size * 0.13, size * 0.13);
+            context.DrawEllipse(accentBrush, null, pos, size * 0.13, size * 0.13);
         }
         foreach (var s in state.ThreatSquares) DrawSquare(context, s, size, new Pen(new SolidColorBrush(Color.Parse("#EF6C00")), 2));
         foreach (var s in state.SuggestedSquares) DrawEllipseOutline(context, s, size, new SolidColorBrush(Color.Parse("#2E7D32")));
@@ -121,6 +121,21 @@ public sealed class BoardView : Control
             context.DrawEllipse(pieceBg, new Pen(edge, 2), pos, r, r);
             // 红双圈 / 黑单圈
             if (isRed) context.DrawEllipse(null, new Pen(edge, 1), pos, r - size * 0.08, r - size * 0.08);
+
+            // 可吃目标：在棋子之上叠加醒目的圆环 + 角标，避免被棋子盖住看不见。
+            if (state.LegalTargets.Contains(i))
+            {
+                context.DrawEllipse(null, new Pen(accentBrush, 3), pos, r + size * 0.05, r + size * 0.05);
+                // 四角小尖角，进一步强调「这个子能吃」
+                var d = r + size * 0.10;
+                var tick = new Pen(accentBrush, 3);
+                foreach (var (dx, dy) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                {
+                    context.DrawLine(tick,
+                        new Point(pos.X + dx * d, pos.Y + dy * d),
+                        new Point(pos.X + dx * (d + size * 0.06), pos.Y + dy * (d + size * 0.06)));
+                }
+            }
 
             var text = new FormattedText(Piece.NameOf(value), System.Globalization.CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight, riverType, size * 0.56, edge);

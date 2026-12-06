@@ -23,7 +23,7 @@
                 <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
                     <!-- 返回与标题同一行：矮窗口下给着法列表多留一行高度 -->
                     <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
-                        <arc:Button Grid.Column="0" Content="← 返回首页" Command="{Binding BackCommand}"
+                        <arc:Button Grid.Column="0" Content="{Binding BackButtonText}" Command="{Binding BackCommand}"
                                     Variant="Ghost" Size="Small" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="回放" Classes="pageTitle"
                                    Margin="12,0,0,0" VerticalAlignment="Center" />

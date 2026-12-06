@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using ChineseChess.App.Services;
 using ChineseChess.Core;
 using ChineseChess.Storage;
@@ -6,7 +7,10 @@ using Avalonia.Threading;
 
 namespace ChineseChess.App.ViewModels;
 
-/// <summary>S4 休息（硬锁）：自绘倒计时 + 只读棋谱列表。无任何关闭/跳过入口。</summary>
+/// <summary>休息页棋谱列表项：带上 Id 才能点开回放，显示文本与 Id 分开存。</summary>
+public sealed record RestGameItem(Guid Id, string Display);
+
+/// <summary>S4 休息（硬锁）：自绘倒计时 + 只读棋谱列表（可点开只读回放）。无任何关闭/跳过入口。</summary>
 public sealed partial class RestViewModel : ViewModelBase
 {
     private readonly MainViewModel _main;
@@ -19,7 +23,7 @@ public sealed partial class RestViewModel : ViewModelBase
     [ObservableProperty] private string _countdown = "";
     [ObservableProperty] private string _countdownHint = "";
     [ObservableProperty] private string _message = "歇会儿。看看你上次怎么赢的。";
-    [ObservableProperty] private IReadOnlyList<string> _recentGames = [];
+    [ObservableProperty] private IReadOnlyList<RestGameItem> _recentGames = [];
 
     public RestViewModel(MainViewModel main, RestGuard guard, GameRepository games, SettingsRepository settings, ContentProvider content)
     {
@@ -28,7 +32,8 @@ public sealed partial class RestViewModel : ViewModelBase
         _games = games;
 
         var records = games.ListGames(0, 5);
-        RecentGames = records.Select(r => $"{r.StartedAtUtc:MM月dd日 HH:mm} · {(r.Result == 1 ? "赢" : r.Result == 2 ? "输" : "和")} · {r.AiLevelName} · {r.MoveCount} 手").ToArray();
+        RecentGames = records.Select(r => new RestGameItem(r.Id,
+            $"{r.StartedAtUtc:MM月dd日 HH:mm} · {(r.Result == 1 ? "赢" : r.Result == 2 ? "输" : "和")} · {r.AiLevelName} · {r.MoveCount} 手")).ToArray();
         if (records.Count == 0) Message = "歇会儿。等会儿再下一盘。";
         else if (records[0].Result == 2) Message = "歇会儿。看看上次那盘是怎么输的。";
 
@@ -56,6 +61,15 @@ public sealed partial class RestViewModel : ViewModelBase
         };
         _timer.Start();
         ShowCountdown(guard.Tick());
+    }
+
+    /// <summary>点开最近棋谱：进入只读回放；回放页的返回会回到休息页，不绕过硬锁。</summary>
+    [RelayCommand]
+    private void OpenGame(RestGameItem? item)
+    {
+        if (item is null) return;
+        var record = _games.Load(item.Id);
+        if (record is not null) _main.ShowReplay(record, fromRest: true);
     }
 
     /// <summary>同时刷新顶部的大号数字和下方的中文说明，两者始终对应同一个剩余时间。</summary>
