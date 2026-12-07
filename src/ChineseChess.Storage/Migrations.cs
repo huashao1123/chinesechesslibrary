@@ -2,9 +2,12 @@ using Microsoft.Data.Sqlite;
 
 namespace ChineseChess.Storage;
 
-/// <summary>数据库迁移：只加表/加列，不删列不改类型。PRAGMA user_version 0→1→2→3。</summary>
+/// <summary>数据库迁移：只加表/加列/加索引，不删列不改类型。PRAGMA user_version 0→1→2→3→4。</summary>
 public static class Migrations
 {
+    /// <summary>本程序支持的 schema 版本；库版本高于此值时拒绝启动。</summary>
+    public const int CurrentVersion = 4;
+
     public static void Migrate(Db db)
     {
         using var connection = db.Open();
@@ -17,6 +20,11 @@ public static class Migrations
             cmd.CommandText = "PRAGMA user_version;";
             version = Convert.ToInt32(cmd.ExecuteScalar());
         }
+
+        // 未来版本保护：库比程序新时拒绝启动，避免旧代码在新 schema 上写出脏数据。
+        if (version > CurrentVersion)
+            throw new InvalidOperationException(
+                $"数据库版本 {version} 高于本程序支持的 {CurrentVersion}，请升级「象棋小馆」后再打开。");
 
         if (version < 1)
         {
@@ -47,6 +55,17 @@ public static class Migrations
                 ALTER TABLE puzzles ADD COLUMN is_retired INTEGER NOT NULL DEFAULT 0;
                 ALTER TABLE puzzles ADD COLUMN content_version TEXT;
                 PRAGMA user_version = 3;
+                """);
+        }
+
+        if (version < 4)
+        {
+            // v4：只加索引，不删表/不删列（goal 边界）。undo_events 按 game_id 查、
+            // puzzle_attempts 按 puzzle_id 聚合星级，这两处原来都是全表扫描。
+            Execute(tx, connection, """
+                CREATE INDEX IF NOT EXISTS idx_undo_game ON undo_events(game_id);
+                CREATE INDEX IF NOT EXISTS idx_attempts_puzzle ON puzzle_attempts(puzzle_id);
+                PRAGMA user_version = 4;
                 """);
         }
 

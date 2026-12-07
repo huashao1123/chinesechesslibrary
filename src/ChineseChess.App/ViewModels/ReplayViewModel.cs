@@ -90,7 +90,7 @@ public sealed partial class ReplayViewModel : ViewModelBase
         {
             var move = moves[i];
             var piece = Piece.NameOf(board[move.Move.From]);
-            var side = i % 2 == 0 ? "红方" : "黑方";
+            var side = move.Mover == Side.Red ? "红方" : "黑方";
             MoveGenerator.MakeMove(board, move.Move);
 
             var parts = new List<string>(5) { $"第 {i + 1} 手", side, piece };

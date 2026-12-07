@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Styling;
 using ChineseChess.Core;
 
 namespace ChineseChess.App.Views;
@@ -31,6 +32,14 @@ public sealed class BoardView : Control
     }
 
     // State 变化必须触发 Render()，否则走子/悔棋/复盘高亮后棋盘图像静止不动。
+    // ActualThemeVariant 也要触发：深色 / 浅色切换后棋盘配色必须立刻跟随。
+    public BoardView()
+    {
+        // 主题切换后棋盘配色必须立刻跟随。Avalonia 12 的 ActualThemeVariant 是只读派生属性，
+        // 变更通过 ActualThemeVariantChanged 事件通知，这里订阅它来触发重绘。
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+    }
+
     static BoardView() => AffectsRender<BoardView>(StateProperty);
 
     private double CellSize => Math.Min(Bounds.Width / 9.0, Bounds.Height / 10.0);
@@ -43,16 +52,19 @@ public sealed class BoardView : Control
         var size = CellSize;
         if (size <= 0) return;
 
-        var gridBrush = new SolidColorBrush(Color.Parse("#8A7A66"));
-        var mutedBrush = new SolidColorBrush(Color.Parse("#F0E6D2"));
-        var textBrush = new SolidColorBrush(Color.Parse("#5C4A38"));
-        var redBrush = new SolidColorBrush(Color.Parse("#C62828"));
-        var blackBrush = new SolidColorBrush(Color.Parse("#212121"));
-        var accentBrush = new SolidColorBrush(Color.Parse("#1976D2"));
-        var lastMoveFromBrush = new SolidColorBrush(Color.Parse("#9E9E9E"));
-        var lastMoveToBrush = new SolidColorBrush(Color.Parse("#EF6C00"));
-        var hintBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
-        var pieceBg = new SolidColorBrush(Colors.White);
+        // 棋盘配色是产品视觉的一部分，不跟 Arc 令牌走；但深色模式下不能仍是亮米色底，所以按主题变体分两套。
+        var dark = ActualThemeVariant == ThemeVariant.Dark;
+        var gridBrush = new SolidColorBrush(dark ? Color.Parse("#6B5F52") : Color.Parse("#8A7A66"));
+        var mutedBrush = new SolidColorBrush(dark ? Color.Parse("#2B2622") : Color.Parse("#F0E6D2"));
+        var textBrush = new SolidColorBrush(dark ? Color.Parse("#CBBFAF") : Color.Parse("#5C4A38"));
+        var redBrush = new SolidColorBrush(dark ? Color.Parse("#EF5350") : Color.Parse("#C62828"));
+        var blackBrush = new SolidColorBrush(dark ? Color.Parse("#E0DCD6") : Color.Parse("#212121"));
+        var accentBrush = new SolidColorBrush(dark ? Color.Parse("#64B5F6") : Color.Parse("#1976D2"));
+        var lastMoveFromBrush = new SolidColorBrush(dark ? Color.Parse("#757575") : Color.Parse("#9E9E9E"));
+        var lastMoveToBrush = new SolidColorBrush(dark ? Color.Parse("#FFB74D") : Color.Parse("#EF6C00"));
+        var hintBrush = new SolidColorBrush(dark ? Color.Parse("#81C784") : Color.Parse("#2E7D32"));
+        var pieceBg = new SolidColorBrush(dark ? Color.Parse("#3A332D") : Colors.White);
+        var checkOverlay = new SolidColorBrush(dark ? Color.Parse("#66EF5350") : Color.Parse("#33C62828"));
 
         // 1. 棋盘底
         context.FillRectangle(mutedBrush, new Rect(OriginX - size * 0.5, OriginY - size * 0.5, size * 9, size * 10));
@@ -107,13 +119,12 @@ public sealed class BoardView : Control
             var pos = Position(t, size);
             context.DrawEllipse(accentBrush, null, pos, size * 0.13, size * 0.13);
         }
-        foreach (var s in state.ThreatSquares) DrawSquare(context, s, size, new Pen(new SolidColorBrush(Color.Parse("#EF6C00")), 2));
-        foreach (var s in state.SuggestedSquares) DrawEllipseOutline(context, s, size, new SolidColorBrush(Color.Parse("#2E7D32")));
+        foreach (var s in state.ThreatSquares) DrawSquare(context, s, size, new Pen(lastMoveToBrush, 2));
+        foreach (var s in state.SuggestedSquares) DrawEllipseOutline(context, s, size, hintBrush);
         if (state.CheckedKing >= 0)
         {
             var p = Position(state.CheckedKing, size);
-            context.FillRectangle(new SolidColorBrush(Color.Parse("#33C62828")),
-                new Rect(p.X - size * 0.5, p.Y - size * 0.5, size, size));
+            context.FillRectangle(checkOverlay, new Rect(p.X - size * 0.5, p.Y - size * 0.5, size, size));
         }
 
         // 4. 棋子

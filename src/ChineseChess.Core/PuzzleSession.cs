@@ -7,7 +7,7 @@ public enum PuzzleStepOutcome
     WrongMove,
     /// <summary>走对了，防守方已自动应招，继续下一步。</summary>
     DefenderReplied,
-    /// <summary>防守方被将死（或困毙），过关。</summary>
+    /// <summary>防守方被将死，过关（困毙不算，与题库校验口径一致）。</summary>
     Solved,
     /// <summary>攻方走满 N 手仍未取胜。</summary>
     Failed
@@ -112,6 +112,16 @@ public sealed class PuzzleSession
             LastTurnPlies = plies;
             return PuzzleStepOutcome.Solved;
         }
+        // 将死之外的无子可走是「困毙」：按题库口径不算过关。但此时防守方已无合法着法，
+        // 题面解法里的应招根本走不出来，硬走就是非法棋——直接判失败，不要让状态机卡在「轮到防守方」。
+        var defenderMoves = new List<Move>(16);
+        MoveGenerator.GenerateLegalMoves(_board, DefenderSide, defenderMoves);
+        if (defenderMoves.Count == 0)
+        {
+            Failed = true;
+            LastTurnPlies = plies;
+            return PuzzleStepOutcome.Failed;
+        }
         if (AttackerMoves >= _mateIn)
         {
             Failed = true;
@@ -141,10 +151,14 @@ public sealed class PuzzleSession
         plies.Add(new PuzzlePly(move, captured, givesCheck, byAttacker));
     }
 
+    /// <summary>
+    /// 防守方是否已败。与题库校验器（MateSolver 默认口径）保持一致：只认「将死」，
+    /// 困毙不算过关。否则运行时会把困毙当成解、而题库校验认为无解，两边口径不一致。
+    /// </summary>
     private bool DefenderIsLost()
     {
         var status = Referee.Evaluate(_board, DefenderSide);
-        return status.Result == (AttackerSide == Side.Red ? GameResult.RedWin : GameResult.BlackWin);
+        return status.Reason == GameEndReason.Checkmate;
     }
 }
 

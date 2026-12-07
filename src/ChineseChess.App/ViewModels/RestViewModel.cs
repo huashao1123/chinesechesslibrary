@@ -16,13 +16,14 @@ public sealed partial class RestViewModel : ViewModelBase
     private readonly MainViewModel _main;
     private readonly RestGuard _guard;
     private readonly GameRepository _games;
+    private readonly ContentProvider _content;
     private readonly DispatcherTimer _timer;
     private CancellationTokenSource? _returnHomeCts;
     private bool _disposed;
 
     [ObservableProperty] private string _countdown = "";
     [ObservableProperty] private string _countdownHint = "";
-    [ObservableProperty] private string _message = "歇会儿。看看你上次怎么赢的。";
+    [ObservableProperty] private string _message = "";
     [ObservableProperty] private IReadOnlyList<RestGameItem> _recentGames = [];
 
     public RestViewModel(MainViewModel main, RestGuard guard, GameRepository games, SettingsRepository settings, ContentProvider content)
@@ -30,12 +31,24 @@ public sealed partial class RestViewModel : ViewModelBase
         _main = main;
         _guard = guard;
         _games = games;
+        _content = content;
 
-        var records = games.ListGames(0, 5);
-        RecentGames = records.Select(r => new RestGameItem(r.Id,
-            $"{r.StartedAtUtc.ToLocalTime():MM月dd日 HH:mm} · {(r.Result == 1 ? "赢" : r.Result == 2 ? "输" : "和")} · {r.AiLevelName} · {r.MoveCount} 手")).ToArray();
-        if (records.Count == 0) Message = "歇会儿。等会儿再下一盘。";
-        else if (records[0].Result == 2) Message = "歇会儿。看看上次那盘是怎么输的。";
+        try
+        {
+            var records = games.ListGames(0, 5);
+            RecentGames = records.Select(r => new RestGameItem(r.Id,
+                $"{r.StartedAtUtc.ToLocalTime():MM月dd日 HH:mm} · {(r.Result == 1 ? "赢" : r.Result == 2 ? "输" : "和")} · {r.AiLevelName} · {r.MoveCount} 手")).ToArray();
+            Message = records.Count == 0 ? _content.Get("rest_empty")
+                : records[0].Result == 2 ? _content.Get("rest_lost")
+                : _content.Get("rest_msg");
+        }
+        catch (Exception ex)
+        {
+            // 读库失败不能挡住休息页：休息本身不依赖数据库。
+            AppLog.Error(ex, "休息页棋谱读取失败");
+            RecentGames = [];
+            Message = _content.Get("rest_msg");
+        }
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += (_, _) =>

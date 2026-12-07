@@ -148,16 +148,18 @@ public sealed partial class GameRepository
             """;
         cmd2.Parameters.AddWithValue("$gid", id);
         using var reader2 = cmd2.ExecuteReader();
-        while (reader2.Read())
-        {
-            moves.Add(new MoveRecord(
-                reader2.GetInt32(0),
-                new Move((byte)reader2.GetInt32(1), (byte)reader2.GetInt32(2)),
-                reader2.IsDBNull(3) ? (sbyte)0 : sbyte.Parse(reader2.GetString(3)),
-                reader2.GetInt32(4) != 0,
-                reader2.IsDBNull(6) ? 0 : reader2.GetInt32(6),
-                reader2.IsDBNull(5) ? 0 : reader2.GetInt32(5)));
-        }
+            while (reader2.Read())
+            {
+                var ply = reader2.GetInt32(0);
+                moves.Add(new MoveRecord(
+                    ply,
+                    new Move((byte)reader2.GetInt32(1), (byte)reader2.GetInt32(2)),
+                    reader2.IsDBNull(3) ? (sbyte)0 : ParseCaptured(reader2.GetString(3)),
+                    reader2.GetInt32(4) != 0,
+                    reader2.IsDBNull(6) ? 0 : reader2.GetInt32(6),
+                    reader2.IsDBNull(5) ? 0 : reader2.GetInt32(5),
+                    (Side)(ply % 2)));
+            }
 
         var undos = new List<UndoEvent>();
         using var cmd3 = connection.CreateCommand();

@@ -71,12 +71,14 @@ public sealed class GameSession
         var captured = MoveGenerator.MakeMove(Board, move);
         var givesCheck = MoveGenerator.IsInCheck(Board, Piece.Opponent(mover));
 
-        // 半回合钟：中国象棋的 120 ply 规则只按「无吃子」计，兵/卒移动不归零。
+        // 半回合钟：本实现按「无吃子」计数，只有吃子才归零；兵/卒移动不归零。
+        // 这与 docs/测试用例矩阵.md E6「吃子/兵动重置计数」口径不同：中国象棋的
+        // 「六十回合规则」通常按无吃子计，这里沿用无吃子口径，不改规则行为。
         HalfmoveClock = captured != 0 ? 0 : HalfmoveClock + 1;
 
         if (mover == Side.Black) FullmoveNumber++;
 
-        _moves.Add(new MoveRecord(_moves.Count, move, captured, givesCheck, evalBeforeCp, evalAfterCp));
+        _moves.Add(new MoveRecord(_moves.Count, move, captured, givesCheck, evalBeforeCp, evalAfterCp, mover));
 
         var keyAfter = Zobrist.Compute(Board, Piece.Opponent(mover));
         _history.Push(keyAfter, mover, givesCheck);
@@ -101,6 +103,12 @@ public sealed class GameSession
 
     /// <summary>
     /// 悔棋：回退 2 手（AI + 玩家），回到玩家该走的局面。固定 3 次、必选原因、终局后无效。
+    /// <para>
+    /// 必须有 ≥2 份快照：每手落子前各存一份，回退 2 手就是连续弹出 2 份并把棋盘恢复到
+    /// 第 1 份快照的状态（即玩家上一手之前的局面），这样轮到的才是玩家自己。
+    /// 只有 1 份快照时（玩家刚走、AI 还没走）回退会停在「AI 该走」的局面，玩家仍然动不了，
+    /// 所以直接抛「还没有可悔的棋」。
+    /// </para>
     /// </summary>
     public IReadOnlyList<MoveRecord> Undo(UndoReason reason)
     {

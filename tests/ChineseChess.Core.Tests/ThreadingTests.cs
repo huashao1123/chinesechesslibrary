@@ -9,6 +9,7 @@ namespace ChineseChess.Core.Tests;
 /// 必须有「故意在调用线程同步跑」的对照组，否则无法证明测量有效（技术验证报告 §2.3 教训）。
 /// </summary>
 [TestClass]
+[DoNotParallelize]   // 真 Search 吃满 CPU，和其它测试并行会放大计时抖动（M-11）
 public sealed class ThreadingTests
 {
     [TestMethod]

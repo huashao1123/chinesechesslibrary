@@ -30,13 +30,66 @@ public sealed partial class MainViewModel : ObservableObject
         _restGuard = restGuard;
         _games = new GameRepository(db);
         _engine = new EngineService();
-        _sound = new SoundService { Enabled = settings.GetBool("sound_enabled", true) };
+        bool soundEnabled = true;
+        try { soundEnabled = settings.GetBool("sound_enabled", true); }
+        catch (Exception ex) { AppLog.Error(ex, "音效设置读取失败，按默认开启"); }
+        _sound = new SoundService { Enabled = soundEnabled };
         _puzzles = new PuzzleRepository(db);
         _closeBehavior = new CloseBehaviorService(settings);
     }
 
+    /// <summary>当前对局累计在线秒数（由 GameViewModel 每 tick 上报，不含离开 / 挂机）。供休息阈值判定使用。</summary>
+    private int _currentGamePlayedSeconds;
+    /// <summary>上一局（已结束、进入复盘）的累计在线秒数；复盘页按钮文案与 EndReview 都用它。</summary>
+    public int LastGamePlayedSeconds { get; private set; }
+
+    /// <summary>对局页上报累计在线时长。只在 Playing 状态接收，避免旧页面的定时器污染后续状态。</summary>
+    public void ReportGameplaySeconds(int seconds)
+    {
+        if (Machine.Current != AppState.Playing) return;
+        _currentGamePlayedSeconds = Math.Max(0, seconds);
+    }
+
+    /// <summary>对局结束时锁定累计时长，供复盘页读取（状态机此时仍是 Playing，见 FinishGame）。</summary>
+    internal void LockGameplaySeconds()
+    {
+        LastGamePlayedSeconds = _currentGamePlayedSeconds;
+    }
+
     public AppStateMachine Machine { get; } = new();
 
+    /// <summary>
+    /// 短局（&lt;10 手）中途退出也要计入休息累计，否则反复「开 9 手就退」可以永远绕过 10 局 / 45 分钟提醒。
+    /// 返回 true 表示本次退出已触发休息页；调用方据此决定是否回首页。
+    /// </summary>
+    public bool RecordAbandonedGame(int playedSeconds)
+    {
+        // 状态机先回 Idle，后续 ShowHome 里的 ResetToIdle 只是兜底。
+        Machine.TryExitGame();
+        State = Machine.Current;
+
+        if (_restGuard.IsFirstGameRestExempt)
+        {
+            _restGuard.MarkFirstGameDone();
+            return false;
+        }
+
+        var games = _settings.GetInt("rest_session_games", 0) + 1;
+        var seconds = _settings.GetInt("rest_session_seconds", 0) + Math.Clamp(playedSeconds, 0, RestAfterSeconds);
+        if (games >= RestAfterGames || seconds >= RestAfterSeconds)
+        {
+            _settings.SetInt("rest_session_games", 0);
+            _settings.SetInt("rest_session_seconds", 0);
+            _settings.SetInt("rest_seconds", RestDurationSeconds);
+            _restGuard.Start(RestDurationSeconds);
+            ShowRest();
+            return true;
+        }
+
+        _settings.SetInt("rest_session_games", games);
+        _settings.SetInt("rest_session_seconds", seconds);
+        return false;
+    }
     /// <summary>本次复盘结束后是否会因「首局免休息」而不进休息页（只读，供复盘页按钮文案使用）。</summary>
     public bool FirstGameRestExempt => _restGuard.IsFirstGameRestExempt;
 
@@ -66,6 +119,7 @@ public sealed partial class MainViewModel : ObservableObject
     public void StartNewGame(int levelIndex, Side? playerSide = null)
     {
         if (!App.DbAvailable || !Machine.CanStartNewGame) return;
+        _currentGamePlayedSeconds = 0;
         Machine.TransitionTo(AppState.Playing);
         State = Machine.Current;
 
@@ -83,6 +137,7 @@ public sealed partial class MainViewModel : ObservableObject
         var record = _games.ResumeUnfinished();
         if (record is null) return;
 
+        _currentGamePlayedSeconds = 0;
         Machine.TransitionTo(AppState.Playing);
         State = Machine.Current;
         var session = GameSession.StartNew(record.Id, AiLevel.FromIndex(record.AiLevelIndex), record.PlayerSide, record.StartedAtUtc);
@@ -90,7 +145,7 @@ public sealed partial class MainViewModel : ObservableObject
             session.ApplyMove(move.Move, move.EvalBeforeCp, move.EvalAfterCp);
         // ResumeUnfinished 已加载 undo_events；必须恢复已用次数，否则 3 次硬限制被绕过。
         session.RestoreUndoHistory(record.UndoEvents);
-        Current = new GameViewModel(this, session, _engine, _games, _settings, _content, _sound);
+        SetCurrent(new GameViewModel(this, session, _engine, _games, _settings, _content, _sound));
     }
 
     private const int RestAfterGames = 10;
@@ -99,16 +154,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>
     /// 本次复盘结束后是否会进入休息（供复盘页按钮文案使用），与 EndReview 同一套阈值口径。
-    /// 纯查询，不改状态。
+    /// 纯查询，不改状态。对局时长用 <see cref="GameViewModel"/> 上报的累计在线秒数，
+    /// 而不是 UtcNow - StartedAtUtc（后者会把中途离开、挂机的时间全算进去）。
     /// </summary>
-    public bool WillRestAfterReview(Guid gameId)
+    public bool WillRestAfterReview(Guid gameId, int playedSeconds)
     {
         if (_restGuard.IsFirstGameRestExempt) return false;
         var games = _settings.GetInt("rest_session_games", 0) + 1;
-        var seconds = _settings.GetInt("rest_session_seconds", 0);
-        var record = _games.Load(gameId);
-        if (record is not null)
-            seconds += (int)Math.Clamp((DateTime.UtcNow - record.StartedAtUtc).TotalSeconds, 0, RestAfterSeconds);
+        var seconds = _settings.GetInt("rest_session_seconds", 0) + Math.Clamp(playedSeconds, 0, RestAfterSeconds);
         return games >= RestAfterGames || seconds >= RestAfterSeconds;
     }
 
@@ -121,6 +174,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (Machine.Current != AppState.Playing)
             return session.ToGameRecord(session.Level.Name);
 
+        LockGameplaySeconds();
         var record = session.ToGameRecord(session.Level.Name);
         _games.Finish(record);
         return record;
@@ -135,11 +189,12 @@ public sealed partial class MainViewModel : ObservableObject
 
         var record = _games.Load(gameId);
         if (record is null) { ShowHome(); return; }
+        // 复盘页按钮文案要用本局累计时长；LastGamePlayedSeconds 在 FinishGame 已锁定。
         SetCurrent(new ReviewViewModel(this, record, _games, _content));
     }
 
     /// <summary>复盘结束（含跳过）→ 休息。</summary>
-    public void EndReview(Guid gameId, bool skipped)
+    public void EndReview(Guid gameId, bool skipped, int playedSeconds = 0)
     {
         if (skipped)
         {
@@ -151,6 +206,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         // 难度自适应：M2 起 blunder_count 有值，按 v0.2 规则调整。
+        // 自动难度：只在用户没有在首页手动选过难度（difficulty_manual_override=1）时生效。
         if (_settings.GetBool("auto_difficulty", true) && _settings.Get("difficulty_manual_override", "0") != "1")
         {
             var currentIndex = _settings.GetInt("difficulty", 1);
@@ -169,13 +225,9 @@ public sealed partial class MainViewModel : ObservableObject
         if (!firstGameExempt)
         {
             games++;
-            // 本局时长：StartedAtUtc 是 UTC，与 UTC 现在相减，避免时区偏移。
-            var record = _games.Load(gameId);
-            if (record is not null)
-            {
-                var played = (DateTime.UtcNow - record.StartedAtUtc).TotalSeconds;
-                seconds += (int)Math.Clamp(played, 0, 45 * 60);
-            }
+            // 本局时长：用对局页实际上报的累计在线秒数（不含中途离开 / 挂机），
+            // 上限 45 分钟与阈值一致，防止异常值一次就触发休息。
+            seconds += Math.Clamp(playedSeconds, 0, RestAfterSeconds);
         }
 
         var needRest = !firstGameExempt && (games >= RestAfterGames || seconds >= RestAfterSeconds);

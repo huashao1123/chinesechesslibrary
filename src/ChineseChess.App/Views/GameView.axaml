@@ -22,7 +22,7 @@
 
                 <!-- 终局结算（类天天象棋）：胜负大字 + 原因 + 复盘 / 返回 -->
                 <Border IsVisible="{Binding ShowResult}" CornerRadius="14"
-                        Background="#D9000000" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                        Background="{DynamicResource OverlayScrimBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                     <Border Classes="card" MaxWidth="420" Padding="32"
                             HorizontalAlignment="Center" VerticalAlignment="Center">
                         <StackPanel Spacing="16" HorizontalAlignment="Center">

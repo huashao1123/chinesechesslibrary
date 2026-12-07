@@ -123,7 +123,9 @@ public sealed class RestGuard
             return state.RemainingMs;
         }
 
-        var remaining = state.RemainingMs - Math.Max(0, wallDelta);
+        // 异常大的 wallDelta（时钟被大幅前调、或 state 文件损坏）只按剩余时间扣完，不产生负数/溢出。
+        var deducted = Math.Clamp(wallDelta, 0, state.RemainingMs);
+        var remaining = state.RemainingMs - deducted;
         if (remaining <= 0)
         {
             state.IsResting = false;

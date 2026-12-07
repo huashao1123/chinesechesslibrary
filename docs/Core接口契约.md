@@ -58,6 +58,26 @@ public int ToRow   { get; }  public int ToCol   { get; }
 public override string ToString();   // "e9e8" 形式
 ```
 
+### 1.5 `MoveRecord`（readonly record struct，棋谱中的一手）
+
+```csharp
+public readonly record struct MoveRecord(
+    int Ply,
+    Move Move,
+    sbyte Captured,       // 被吃子的棋盘编码（带符号，正红负黑）；0 = 未吃子
+    bool IsCheck,
+    int EvalBeforeCp,     // 走子前评估（厘兵，红方视角）
+    int EvalAfterCp,      // 走子后评估（厘兵，红方视角）
+    Side Mover = Side.Red);   // 走出这一手的一方
+```
+
+**契约**
+- `Mover` 是**走子方**，由 `GameSession.ApplyMove` 写入；吃子归属、复盘筛选「玩家的手」都必须按 `Mover` 判定，
+  **不能按 `Captured` 的符号**推断——玩家执黑时吃到的是红子（正数），按符号必然判反。
+- 第 7 参带默认值 `Side.Red`：旧 6 参调用（测试、旧棋谱加载）不受影响。
+- 从数据库加载时按 `ply % 2`（初始红先）兜底填充 `Mover`；`moves.captured` 解析失败按 0 处理，不让单条坏数据炸掉整盘棋谱。
+- `HalfmoveClock` 只在**吃子**时归零（兵动不归零），与 `GameEndReason.SixtyMoves` 的 120 ply 口径一致。
+
 ---
 
 ## 2. 棋盘
@@ -304,6 +324,15 @@ public sealed class SearchResult
 2. **MVV-LVA 排序**：alpha-beta 的效率完全取决于先搜哪个。
 3. **迭代加深**：浅层结果给深层定序，且超时能安全返回已完成深度的结果。
 
+**路径重复与长将（搜索内）**
+- `SearchContext` 维护从根到当前节点的局面键栈 `PathKeys`（Zobrist 键**含走子方**）与每手是否将军 `PathChecks`。
+- 走出**已在路径上出现**的局面时不再展开子树：若从上次出现到现在本方每一手都在将军 → 判长将 `-MateScore + ply`；否则按和棋分 `0`。
+  目的是避免 AI 为了躲坏局面在两个位置间无限来回，也避免长将循环把搜索时间耗光。
+- 根节点在 `FindBestMove` 中压入起点键；每走一手压入、回退时弹出。Quiescence 不参与路径重复判定（只延伸吃子，深度有限）。
+
+**热路径缓冲**：每层一个 `List<Move>`（`MoveBuffers[32]`）与静态搜索的两个缓冲（`QuiBuffer` / `QuiCaptures`）都在 `SearchContext` 内预分配，
+搜索节点上不再 `new List<Move>`。`Referee` / `MateSolver` / `MoveGenerator` 的外部调用方仍可传自己的 list。
+
 **根节点窗口的选择**（踩过的坑）
 需要失误注入的档位（L1–L3）根节点用**全窗口**，才能拿到每个走法的精确分数；L4 用正常 alpha 剪枝。
 最初所有档位都用全窗口，44 个根走法各搜一遍，L3/L4 卡在深度 4 上不去。
@@ -313,7 +342,35 @@ public sealed class SearchResult
 
 ---
 
-## 8. 尚未定义（M1 后续补）
+### 7.4 `AppStateMachine`
+
+```csharp
+public sealed class AppStateMachine
+{
+    public AppState Current { get; }
+    public bool CanStartNewGame { get; }        // 仅 Idle
+    public AppState TransitionTo(AppState next); // 非法转移抛 InvalidOperationException
+    public bool TryExitGame();                   // Playing → Idle；非 Playing 返回 false
+    public void ResetToIdle();                   // 仅启动 / 异常恢复
+}
+```
+
+**合法转移**：`Idle → Playing`、`Playing → Reviewing`、`Playing → Idle`（**新增**，短局中途退出）、`Reviewing → Resting`、`Resting → Idle`。
+`Reviewing` 不能直接回 `Idle`；`Playing` 不能直接到 `Resting`。
+
+---
+
+## 8. 存储版本（`Migrations`）
+
+- `Migrations.CurrentVersion = 4`，`PRAGMA user_version` 单调递增：0→1→2→3→4。
+- **库版本高于程序时拒绝启动**（抛 `InvalidOperationException`），避免旧代码在新 schema 上写脏数据。
+- v4 只加索引：`idx_undo_game(game_id)`、`idx_attempts_puzzle(puzzle_id)`。不删表、不删列。
+- `Db.DatabasePath` 是**实例**属性（活动库真实路径，供备份守卫用）；静态默认路径改名为 `Db.DefaultDatabasePath`。
+- `BackupService.Export(path)` 拒绝写入活动库与自动备份目录（`VACUUM INTO` 会先删目标）；`AutoBackup` 走内部的 `ExportCore`，不受守卫拦截。
+
+---
+
+## 9. 尚未定义（M1 后续补）
 
 以下接口**在 M1 中段接线时定稿，以开发计划为准**（见 `C:\Users\longhaihua\.claude\plans\ask-you-question-cuddly-nest.md` 第四节 WP-3 / WP-4 与第五节 M2-1）；本文只保留意图，不写死签名，避免过度设计：
 

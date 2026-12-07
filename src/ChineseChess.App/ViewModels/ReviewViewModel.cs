@@ -6,6 +6,7 @@ using ChineseChess.App.Views;
 using ChineseChess.Core;
 using ChineseChess.Core.Analysis;
 using ChineseChess.Storage;
+using System.Text.Json;
 
 namespace ChineseChess.App.ViewModels;
 
@@ -17,6 +18,7 @@ public sealed partial class ReviewViewModel : ViewModelBase
 {
     private readonly MainViewModel _main;
     private readonly GameRepository _games;
+    private readonly ContentProvider _content;
     private readonly Guid _gameId;
     private readonly CancellationTokenSource _analysisCts = new();
     private ReviewReport _report = new([]);
@@ -47,9 +49,9 @@ public sealed partial class ReviewViewModel : ViewModelBase
     /// 按钮文案必须与 EndReview 的真实去向一致：达到休息阈值才写「去休息」，
     /// 否则写「回首页」，避免点了却没出现休息页让人困惑。
     /// </summary>
-    public string RestButtonText => _main.WillRestAfterReview(_gameId)
-        ? "看完了，去休息 10 分钟"
-        : "看完了，回首页";
+    public string RestButtonText => _main.WillRestAfterReview(_gameId, _main.LastGamePlayedSeconds)
+        ? _content.Get("review_gorest_10min")
+        : _content.Get("review_backhome");
 
     public bool IsScreen1 => Screen == 1;
     public bool IsScreen2 => Screen == 2;
@@ -59,6 +61,7 @@ public sealed partial class ReviewViewModel : ViewModelBase
     {
         _main = main;
         _games = games;
+        _content = content;
         _gameId = record.Id;
 
         _resetTimer.Tick += (_, _) =>
@@ -121,6 +124,29 @@ public sealed partial class ReviewViewModel : ViewModelBase
         _ => "这一步亏了"
     };
 
+    /// <summary>复盘文案模板：按失误类型从 content/templates.json 取；按 Ply 轮换避免同一类型全是同一句。</summary>
+    private ReviewTemplate? TemplateFor(ErrorType type)
+    {
+        var key = type switch
+        {
+            ErrorType.HangPiece => "hang_piece",
+            ErrorType.MissMate => "miss_mate",
+            ErrorType.MissCapture => "miss_capture",
+            _ => "generic"
+        };
+        if (!_content.Templates.TryGetValue(key, out var group) || group.ValueKind != JsonValueKind.Array) return null;
+        var count = group.GetArrayLength();
+        if (count == 0) return null;
+        var item = group.EnumerateArray().ElementAt(_retryPoint % count);
+        if (item.ValueKind != JsonValueKind.Object) return null;
+        return new ReviewTemplate(
+            item.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String ? title.GetString() : null,
+            item.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() : null,
+            item.TryGetProperty("tip", out var tip) && tip.ValueKind == JsonValueKind.String ? tip.GetString() : null);
+    }
+
+    private sealed record ReviewTemplate(string? Title, string? Body, string? Tip);
+
     private static string HintFor(int count) => count switch
     {
         <= 1 => "再想想，他有个子正盯着你。",
@@ -134,9 +160,10 @@ public sealed partial class ReviewViewModel : ViewModelBase
         _resetTimer.Stop();
         _retryPoint = idx;
         var p = _report.Points[idx];
-        TipTitle = Label(p.ErrorType);
-        TipBody = p.ErrorType == ErrorType.Generic ? "看看绿色虚影，那是更好的走法。" : "这一步让你的形势变差了。";
-        TipNext = "走之前，先想想他下一步想干什么。";
+        var template = TemplateFor(p.ErrorType);
+        TipTitle = template?.Title ?? Label(p.ErrorType);
+        TipBody = template?.Body ?? (p.ErrorType == ErrorType.Generic ? "看看绿色虚影，那是更好的走法。" : "这一步让你的形势变差了。");
+        TipNext = template?.Tip ?? "走之前，先想想他下一步想干什么。";
 
         _retryBoard = Fen.Parse(p.BeforeFen);
         _retryMover = Fen.ParseSideToMove(p.BeforeFen);
@@ -290,8 +317,8 @@ public sealed partial class ReviewViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand] private void GoRest() => _main.EndReview(_gameId, false);
-    [RelayCommand] private void SkipAll() => _main.EndReview(_gameId, true);
+    [RelayCommand] private void GoRest() => _main.EndReview(_gameId, false, _main.LastGamePlayedSeconds);
+    [RelayCommand] private void SkipAll() => _main.EndReview(_gameId, true, _main.LastGamePlayedSeconds);
 
     public override void Dispose()
     {

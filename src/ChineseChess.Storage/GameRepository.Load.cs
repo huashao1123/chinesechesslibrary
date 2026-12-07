@@ -33,13 +33,15 @@ public sealed partial class GameRepository
             using var r2 = cmd2.ExecuteReader();
             while (r2.Read())
             {
+                var ply = r2.GetInt32(0);
                 moves.Add(new MoveRecord(
-                    r2.GetInt32(0),
+                    ply,
                     new Move((byte)r2.GetInt32(1), (byte)r2.GetInt32(2)),
-                    r2.IsDBNull(3) ? (sbyte)0 : sbyte.Parse(r2.GetString(3)),
+                    r2.IsDBNull(3) ? (sbyte)0 : ParseCaptured(r2.GetString(3)),
                     r2.GetInt32(4) != 0,
                     r2.IsDBNull(5) ? 0 : r2.GetInt32(5),
-                    r2.IsDBNull(6) ? 0 : r2.GetInt32(6)));
+                    r2.IsDBNull(6) ? 0 : r2.GetInt32(6),
+                    (Side)(ply % 2)));
             }
         }
 
@@ -72,5 +74,16 @@ public sealed partial class GameRepository
             Moves = moves,
             UndoEvents = undos
         };
+    }
+
+    /// <summary>
+    /// moves.captured 列存的是棋盘编码（带符号的 sbyte 文本）。坏数据不能让整盘棋谱读不出来：
+    /// 解析失败按「无吃子」处理，而不是抛异常炸掉回放/复盘。
+    /// </summary>
+    private static sbyte ParseCaptured(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        return sbyte.TryParse(text, System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : (sbyte)0;
     }
 }

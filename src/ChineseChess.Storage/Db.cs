@@ -8,22 +8,29 @@ public sealed class Db
     public static string DatabaseDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ChineseChess");
 
-    public static string DatabasePath => Path.Combine(DatabaseDirectory, "chess.db");
+    /// <summary>默认数据库文件路径（静态）。实例实际路径见 <see cref="DatabasePath"/>。</summary>
+    public static string DefaultDatabasePath => Path.Combine(DatabaseDirectory, "chess.db");
 
     private readonly string _connectionString;
 
     public Db(string? path = null)
     {
-        var fullPath = path ?? DatabasePath;
+        var fullPath = path ?? DefaultDatabasePath;
         var dir = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);   // 允许传入裸文件名
+        DatabasePath = fullPath;
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = fullPath,
-            Cache = SqliteCacheMode.Shared,
+            // Private：每个连接独享页缓存。Shared 模式下多连接直接共享同一份页缓存，读写互相加锁，
+            // 容易出现 SQLITE_LOCKED/"database table is locked"；WAL 已提供跨连接读写并发，不需要 Shared。
+            Cache = SqliteCacheMode.Private,
             Pooling = true
         }.ToString();
     }
+
+    /// <summary>实际打开的数据库文件绝对路径。备份导出时用它防止覆盖活动库。</summary>
+    public string DatabasePath { get; }
 
     public SqliteConnection Open()
     {

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Threading;
+using ChineseChess.App.Services;
 using TKCode.Arc;
 
 namespace ChineseChess.App;
@@ -30,6 +31,12 @@ internal static class Program
             StartShowWindowListener();
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
+        catch (Exception ex)
+        {
+            // 启动阶段的致命异常：写日志再退出。否则用户只看到「双击没反应」。
+            AppLog.Error(ex, "应用启动失败");
+            throw;
+        }
         finally
         {
             _listenerCts?.Cancel();
@@ -57,10 +64,17 @@ internal static class Program
         try
         {
             _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out var createdNew);
+            if (!createdNew)
+            {
+                // 没拿到就别占着句柄：立刻释放并置空，避免 finally 里 ReleaseMutex 作用在别人的锁上。
+                _singleInstanceMutex.Dispose();
+                _singleInstanceMutex = null;
+            }
             return createdNew;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            AppLog.Warn($"单实例 Mutex 创建失败，按非单实例继续：{ex.GetType().Name}: {ex.Message}");
             _singleInstanceMutex = null;
             return true;
         }
@@ -92,26 +106,39 @@ internal static class Program
                 }
             }, token);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // 事件创建失败不影响主流程，只是「第二实例唤回窗口」失效。
+            AppLog.Warn($"唤回窗口事件创建失败：{ex.GetType().Name}: {ex.Message}");
             _showWindowEvent?.Dispose();
             _showWindowEvent = null;
         }
     }
 
-    /// <summary>第二实例：打开第一实例创建的命名事件并触发它。</summary>
+    /// <summary>
+    /// 第二实例：打开第一实例创建的命名事件并触发它。
+    /// <para>
+    /// 用 TryOpenExisting 而不是 new：第一实例可能还没来得及建事件（启动竞态）或根本没建成功，
+    /// 这时 new 会在系统里凭空造一个没人监听的事件对象，永远等不到释放。打不开就直接放弃，
+    /// 用户再点一次图标即可（此时第一实例通常已经把事件建好）。
+    /// </para>
+    /// </summary>
     private static void SignalExistingInstance()
     {
         if (!OperatingSystem.IsWindows()) return;
         try
         {
-            using var evt = new EventWaitHandle(false, EventResetMode.AutoReset, ShowWindowEventName);
-            evt.Set();
+            if (!EventWaitHandle.TryOpenExisting(ShowWindowEventName, out var evt))
+            {
+                AppLog.Warn("唤回窗口：第一实例的事件尚未创建，放弃本次通知");
+                return;
+            }
+            using (evt) evt.Set();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // 通知失败也不启动第二个实例，保持单实例约束。
+            AppLog.Warn($"唤回窗口失败：{ex.GetType().Name}: {ex.Message}");
         }
     }
 }

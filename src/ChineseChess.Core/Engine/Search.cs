@@ -67,6 +67,27 @@ public sealed class Search : IEngine
         public int NoiseSeed;
         public readonly int[] OrderKeys = new int[Board.Size * Board.Size];
 
+        // 搜索路径上的局面键栈（含走子方），用于识别「走出重复局面 / 长将」。
+        // 根局面在 FindBestMove 里压入；之后每走一手压入走完后的键、回退时弹出。
+        public readonly List<ulong> PathKeys = new(64);
+        // PathChecks[i] = 「从 PathKeys[i] 这个局面出发的那一手是否将军」，长度与 PathKeys 对齐。
+        public readonly List<bool> PathChecks = new(64);
+        /// <summary>根局面的走子方；PathKeys[i] 的走子方按 i 的奇偶推算（偶数=RootSide）。</summary>
+        public Side RootSide;
+
+        // 每层一个走法缓冲区，避免搜索热路径上每节点 new List<Move>（H-6）。
+        // 最大深度 = MaxDepth(6) + 静态搜索延伸(8) + 余量，按 32 层预分配足够。
+        public readonly List<Move>[] MoveBuffers = CreateBuffers(32);
+        public readonly List<Move> QuiBuffer = new(64);
+        public readonly List<Move> QuiCaptures = new(32);
+
+        private static List<Move>[] CreateBuffers(int count)
+        {
+            var buffers = new List<Move>[count];
+            for (var i = 0; i < count; i++) buffers[i] = new List<Move>(64);
+            return buffers;
+        }
+
         public bool ShouldStop()
             => Cancellation.IsCancellationRequested || Stopwatch.GetTimestamp() > Deadline;
     }
@@ -107,6 +128,11 @@ public sealed class Search : IEngine
         {
             return Finish(ctx, rootMoves[0], 0, 1, started, [new ScoredMove(rootMoves[0], 0)], timedOut: false);
         }
+
+        // 根节点记录搜索起点局面键（含走子方）；子节点走完一手后压入新键，回退时弹出。
+        ctx.RootSide = side;
+        ctx.PathKeys.Add(Zobrist.Compute(ctx.Board, side));
+        ctx.PathChecks.Add(false);
 
         var ordered = rootMoves;
         List<ScoredMove>? lastComplete = null;
@@ -185,7 +211,7 @@ public sealed class Search : IEngine
 
         if (depth <= 0) return Quiescence(ctx, side, alpha, beta, 0);
 
-        var moves = new List<Move>(64);
+        var moves = ctx.MoveBuffers[Math.Min(ply, ctx.MoveBuffers.Length - 1)];
         MoveGenerator.GenerateLegalMoves(ctx.Board, side, moves);
 
         if (moves.Count == 0) return -MateScore + ply;   // 将死或困毙，越晚发生越好
@@ -197,7 +223,25 @@ public sealed class Search : IEngine
         foreach (var move in moves)
         {
             var captured = MoveGenerator.MakeMove(ctx.Board, move);
-            var score = -Negamax(ctx, Piece.Opponent(side), depth - 1, -beta, -alpha, ply + 1);
+            var givesCheck = MoveGenerator.IsInCheck(ctx.Board, Piece.Opponent(side));
+            var keyAfter = Zobrist.Compute(ctx.Board, Piece.Opponent(side));
+
+            int score;
+            if (IsRepetitionOnPath(ctx, keyAfter, out var lastSeen))
+            {
+                // 走出重复局面：按和棋分处理，避免 AI 为了躲坏局面无限循环；
+                // 若从上次出现到现在本方每一手都在将军，则是长将，按规则判负。
+                var longCheck = IsLongCheck(ctx, lastSeen, ctx.PathKeys.Count, side);
+                score = longCheck ? -MateScore + ply : 0;
+            }
+            else
+            {
+                ctx.PathKeys.Add(keyAfter);
+                ctx.PathChecks.Add(givesCheck);
+                score = -Negamax(ctx, Piece.Opponent(side), depth - 1, -beta, -alpha, ply + 1);
+                ctx.PathKeys.RemoveAt(ctx.PathKeys.Count - 1);
+                ctx.PathChecks.RemoveAt(ctx.PathChecks.Count - 1);
+            }
             MoveGenerator.UnmakeMove(ctx.Board, move, captured);
 
             if (ctx.TimedOut) return best == -Infinity ? 0 : best;
@@ -208,6 +252,41 @@ public sealed class Search : IEngine
         }
 
         return best;
+    }
+
+    /// <summary>路径上（含根）是否已出现该局面键；出现则给出上一次出现的下标。</summary>
+    private static bool IsRepetitionOnPath(SearchContext ctx, ulong key, out int lastSeen)
+    {
+        lastSeen = -1;
+        // List 按下标遍历，避免 foreach 分配枚举器。
+        for (var i = ctx.PathKeys.Count - 1; i >= 0; i--)
+        {
+            if (ctx.PathKeys[i] != key) continue;
+            lastSeen = i;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 长将判定：局面 <c>PathKeys[currentIndex]</c>（即将走出的这一手）重复出现，
+    /// 且从 <paramref name="lastSeen"/> 到 <paramref name="currentIndex"/> 之间，
+    /// 走子方 <paramref name="side"/> 的每一手都在将军。
+    /// <para>
+    /// PathKeys[i] 的走子方 = (i 为偶数 ? RootSide : 对手)。同一局面两次出现之间长度必为偶数，
+    /// 所以从 lastSeen 起每 2 个 ply 恰好是同一方走。只检查本方那几手，对方的应招不参与。
+    /// </para>
+    /// </summary>
+    private static bool IsLongCheck(SearchContext ctx, int lastSeen, int currentIndex, Side side)
+    {
+        var opponent = Piece.Opponent(ctx.RootSide);
+        for (var i = lastSeen; i < currentIndex; i += 2)
+        {
+            var mover = (i % 2 == 0) ? ctx.RootSide : opponent;
+            if (mover != side) continue;
+            if (!ctx.PathChecks[i]) return false;   // 本方夹了一手非将军 → 不是长将
+        }
+        return true;
     }
 
     /// <summary>静态搜索：只延伸吃子，把「吃子链」算完，消除水平线效应。</summary>
@@ -229,19 +308,20 @@ public sealed class Search : IEngine
         if (standPat >= beta) return beta;
         if (standPat > alpha) alpha = standPat;
 
-        var all = new List<Move>(32);
+        // 静态搜索只延伸吃子；all / captures 都用 context 级缓冲，避免每节点分配。
+        var all = ctx.QuiBuffer;
         MoveGenerator.GenerateLegalMoves(ctx.Board, side, all);
 
-        var captures = new List<Move>(all.Count);
+        var captures = ctx.QuiCaptures;
+        captures.Clear();
         foreach (var move in all)
-        {
             if (ctx.Board[move.To] != 0) captures.Add(move);
-        }
 
         OrderMoves(ctx, captures);
 
-        foreach (var move in captures)
+        for (var ci = 0; ci < captures.Count; ci++)
         {
+            var move = captures[ci];
             var captured = MoveGenerator.MakeMove(ctx.Board, move);
             var score = -Quiescence(ctx, Piece.Opponent(side), -beta, -alpha, depth + 1);
             MoveGenerator.UnmakeMove(ctx.Board, move, captured);

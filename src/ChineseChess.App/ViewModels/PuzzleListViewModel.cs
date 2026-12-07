@@ -27,11 +27,20 @@ public sealed partial class PuzzleListViewModel : ViewModelBase
 
     private void Refresh()
     {
-        var list = _puzzles.ListPuzzles();
-        Lines = list.Select(p => new PuzzleListItem(
+        try
+        {
+            var list = _puzzles.ListPuzzles();
+            Lines = list.Select(p => new PuzzleListItem(
             p.Id,
-            $"{p.Category} · {p.Id} · {new string('★', Math.Clamp(p.Stars, 0, 3))}{new string('☆', 3 - Math.Clamp(p.Stars, 0, 3))}")).ToArray();
-        Progress = $"{list.Count(p => p.Stars > 0)} / {list.Count} 关";
+                $"{p.Category} · {p.Id} · {new string('★', Math.Clamp(p.Stars, 0, 3))}{new string('☆', 3 - Math.Clamp(p.Stars, 0, 3))}")).ToArray();
+            Progress = $"{list.Count(p => p.Stars > 0)} / {list.Count} 关";
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "关卡列表读取失败");
+            Lines = [];
+            Progress = "题库读不出来，稍后再试";
+        }
     }
 
     [RelayCommand] private void Back() => _main.ShowHome();

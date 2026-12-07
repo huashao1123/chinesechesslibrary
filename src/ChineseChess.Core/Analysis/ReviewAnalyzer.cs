@@ -21,7 +21,7 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
         var scored = new List<(int Index, int Loss)>();
         for (var i = 0; i < record.Moves.Count; i++)
         {
-            var mover = MoverAt(i);
+            var mover = record.Moves[i].Mover;
             if (mover != record.PlayerSide) continue;   // 跳过 AI 的着法
             var m = record.Moves[i];
             var loss = EvalDelta.Loss(m.EvalBeforeCp, m.EvalAfterCp, mover);
@@ -61,7 +61,7 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
         {
             cancellationToken.ThrowIfCancellationRequested();
             var move = record.Moves[idx];
-            var mover = MoverAt(idx);
+            var mover = move.Mover;
             var loss = scored.First(s => s.Index == idx).Loss;
 
             // 走子前的局面：重放到 idx-1。
@@ -70,7 +70,7 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
 
             var best = FindBetterMove(analyzer, boardAt, mover, move.Move, reviewLevel, cancellationToken);
 
-            var errorType = Classify(record, idx, move, best);
+            var errorType = Classify(analyzer, record, idx, move, best, reviewLevel, cancellationToken);
             var (threats, suggestions) = BuildHighlights(boardAt, best, errorType);
 
             // LossCp 必须是「走子方视角的损失」，与上面 scored 使用 EvalDelta.Loss 的口径一致；
@@ -83,8 +83,6 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
         return new ReviewReport(points);
     }
 
-    /// <summary>第 idx 手的走子方：初始局面红先，之后红黑交替。</summary>
-    private static Side MoverAt(int idx) => idx % 2 == 0 ? Side.Red : Side.Black;
 
     /// <summary>
     /// 在走子前的局面里找一个「更好、且不同于玩家实际走法」的着法。
@@ -131,7 +129,8 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
     public static int CountPlayerKeyPoints(ReviewReport report, Side playerSide)
     {
         ArgumentNullException.ThrowIfNull(report);
-        return report.Points.Count(p => MoverAt(p.Ply) == playerSide);
+        // Ply 是 0-based 着法下标；报告里没有存 Mover，按「初始红先」推算（与 Analyze 的兜底口径一致）。
+        return report.Points.Count(p => (p.Ply % 2 == 0 ? Side.Red : Side.Black) == playerSide);
     }
 
     private static bool IsPlayerLoss(GameRecord record) => record.Result == 2;
@@ -151,13 +150,16 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
         return board;
     }
 
-    private static ErrorType Classify(GameRecord record, int idx, MoveRecord played, Move best)
+    private static ErrorType Classify(Search analyzer, GameRecord record, int idx, MoveRecord played, Move best,
+        AiLevel reviewLevel, CancellationToken ct)
     {
         // miss_capture：一步内净得 ≥200 厘兵的吃子着法未走。
+        // 必须做 2-3 层安全评估：白吃一个子却被反吃（净收益为负）不算「该吃没吃」，
+        // 否则会教孩子去送子。净收益 = 吃到的子 − 走完后该子被对方立即吃掉时的损失。
         if (played.Captured == 0)
         {
             var board = ReplayTo(record, idx);
-            var mover = MoverAt(idx);
+            var mover = played.Mover;
             var legal = new List<Move>(64);
             MoveGenerator.GenerateLegalMoves(board, mover, legal);
             foreach (var m in legal)
@@ -165,9 +167,26 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
                 var captured = board[m.To];
                 var capturedType = Piece.TypeOf(captured);
                 // 仕/相虽然标称 200 分，但不是有价值的「该吃的大子」；排除掉避免误报。
-                if (captured != 0 && capturedType is not (PieceType.Advisor or PieceType.Bishop)
-                    && Evaluation.ValueOf(capturedType) >= 200 && m != played.Move)
-                    return ErrorType.MissCapture;
+                if (captured == 0 || capturedType is PieceType.Advisor or PieceType.Bishop
+                    || Evaluation.ValueOf(capturedType) < 200 || m == played.Move)
+                    continue;
+
+                var after = board.Clone();
+                MoveGenerator.MakeMove(after, m);
+                var opponent = Piece.Opponent(mover);
+                var replies = new List<Move>(64);
+                MoveGenerator.GenerateLegalMoves(after, opponent, replies);
+                var worstReply = 0;
+                foreach (var reply in replies)
+                {
+                    if (reply.To != m.To || after[reply.To] == 0) continue;
+                    var recapture = Evaluation.ValueOf(Piece.TypeOf(after[reply.To]));
+                    if (recapture > worstReply) worstReply = recapture;
+                }
+
+                // 净收益 = 吃到的子价值 − 被反吃时损失的价值；净收益 ≥200 才报。
+                var netGain = Evaluation.ValueOf(capturedType) - worstReply;
+                if (netGain >= 200) return ErrorType.MissCapture;
             }
         }
 
@@ -188,10 +207,10 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
             }
         }
 
-        // miss_mate：搜索发现对方 ≤3 步杀且该手未解除威胁（简化：搜索分数为负杀分）。
+        // miss_mate：复用同一个分析器与「无失误」复盘档位，透传取消令牌；
+        // 不再 new Search(...).FindBestMove(..., AiLevel.Senior)——那一档会注入噪声与失误。
         var afterBoard = ReplayTo(record, idx + 1);
-        var opponent = Piece.Opponent(MoverAt(idx));
-        var mateProbe = new Search(20261203).FindBestMove(afterBoard, opponent, AiLevel.Senior);
+        var mateProbe = analyzer.FindBestMove(afterBoard, Piece.Opponent(played.Mover), reviewLevel, ct);
         if (mateProbe.Score >= Search.MateScore - 200) return ErrorType.MissMate;
 
         return ErrorType.Generic;

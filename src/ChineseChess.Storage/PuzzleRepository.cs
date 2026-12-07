@@ -28,6 +28,22 @@ public sealed class PuzzleRepository
         throw new KeyNotFoundException(name);
     }
 
+    /// <summary>
+    /// 可选字符串属性：大小写不敏感，且把 PascalCase（VerifiedAt）与 snake_case（verified_at）视为同一个键。
+    /// 原来用 e.TryGetProperty("verified_at") 对 PascalCase 题库永远返回 false，verified_at/engine 全部丢失。
+    /// </summary>
+    private static string? PropOrNull(JsonElement e, string name)
+    {
+        var flat = name.Replace("_", "");
+        foreach (var p in e.EnumerateObject())
+        {
+            if (!string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(p.Name.Replace("_", ""), flat, StringComparison.OrdinalIgnoreCase)) continue;
+            return p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : null;
+        }
+        return null;
+    }
+
     private sealed record PuzzleJson(string Id, string Category, string Fen, int SideToMove, int MateIn, string Solution, int Difficulty, string? VerifiedAt, string? VerifiedEngine);
 
     /// <summary>
@@ -48,17 +64,17 @@ public sealed class PuzzleRepository
                     Prop(e, "fen").GetString()!, Prop(e, "side_to_move").GetInt32(),
                     Prop(e, "mate_in").GetInt32(), Prop(e, "solution").GetString()!,
                     Prop(e, "difficulty").GetInt32(),
-                    e.TryGetProperty("verified_at", out var at) && at.ValueKind == JsonValueKind.String ? at.GetString() : null,
-                    e.TryGetProperty("verified_engine", out var eng) && eng.ValueKind == JsonValueKind.String ? eng.GetString() : null));
+                    PropOrNull(e, "verified_at"),
+                    PropOrNull(e, "verified_engine")));
         }
+
 
         using var connection = _db.Open();
         using var tx = connection.BeginTransaction();
 
         using (var versionCmd = connection.CreateCommand())
         {
-            versionCmd.Transaction = tx;
-            versionCmd.CommandText = "SELECT value FROM app_meta WHERE key = 'puzzle_content_version';";
+            versionCmd.CommandText = "SELECT value FROM app_meta WHERE key = 'puzzle_content_version'";
             if (Equals(versionCmd.ExecuteScalar(), contentVersion))
                 return 0;
         }

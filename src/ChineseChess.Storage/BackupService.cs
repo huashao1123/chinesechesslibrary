@@ -18,6 +18,17 @@ public sealed class BackupService
         // VACUUM INTO 不支持 SQL 参数绑定；先把路径规范化为绝对路径，再严格转义单引号。
         // 绝对路径 + 单引号翻倍可阻断注入，同时保证写入位置可预期。
         var fullPath = Path.GetFullPath(targetPath);
+
+        // 绝不允许把快照写到活动库或自动备份目录上：VACUUM INTO 会先删目标再写，
+        // 若目标就是正在打开的 chess.db，等于当场毁库。
+        if (IsProtectedPath(fullPath))
+            throw new InvalidOperationException("导出路径不能是当前数据库或自动备份目录，请换个位置。");
+        ExportCore(fullPath);
+    }
+
+    /// <summary>不带路径守卫的实际导出；自动备份写的就是备份目录，不能被 <see cref="IsProtectedPath"/> 拦住。</summary>
+    private void ExportCore(string fullPath)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
         if (File.Exists(fullPath)) File.Delete(fullPath);   // VACUUM INTO 要求目标不存在
         using var connection = _db.Open();
@@ -33,7 +44,7 @@ public sealed class BackupService
         var name = $"chess-{DateTime.Now:yyyyMMdd-HHmm}.db";
         var path = Path.Combine(BackupDirectory, name);
         if (File.Exists(path)) return path;
-        Export(path);
+        ExportCore(path);
 
         var old = Directory.GetFiles(BackupDirectory, "chess-*.db")
             .OrderByDescending(f => f)
@@ -43,6 +54,17 @@ public sealed class BackupService
             try { File.Delete(file); } catch (IOException) { /* 备份清理失败不影响主流程 */ }
         }
         return path;
+    }
+
+    /// <summary>活动库与自动备份目录都受保护：导出不能覆盖它们。</summary>
+    private bool IsProtectedPath(string fullPath)
+    {
+        if (string.Equals(fullPath, _db.DatabasePath, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var backupDir = Path.GetFullPath(BackupDirectory);
+        if (!backupDir.EndsWith(Path.DirectorySeparatorChar)) backupDir += Path.DirectorySeparatorChar;
+        return fullPath.StartsWith(backupDir, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string Escape(string path) => path.Replace("'", "''");

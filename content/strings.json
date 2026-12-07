@@ -51,6 +51,8 @@
   "review_tip3": "没关系，记住这个走法。",
   "review_done": "看完了。歇一会儿吧。",
   "review_gorest": "去休息",
+  "review_gorest_10min": "看完了，去休息 10 分钟",
+  "review_backhome": "看完了，回首页",
   "rest_msg": "歇会儿。看看你上次怎么赢的。",
   "rest_lost": "歇会儿。看看上次那盘是怎么输的。",
   "rest_empty": "歇会儿。等会儿再下一盘。",

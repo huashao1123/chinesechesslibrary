@@ -42,7 +42,8 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
         _mateIn = puzzle.MateIn;
         _session = CreateSession(puzzle.Fen, puzzle.SideToMove, puzzle.MateIn, puzzle.Solution);
         Status = $"{_mateIn} 步之内将死";
-        RefreshNextLevel();   // 按钮文案一开始就正确，不能等通关才更新
+        try { RefreshNextLevel(); }   // 按钮文案一开始就正确，不能等通关才更新
+        catch (Exception ex) { AppLog.Error(ex, "下一关信息读取失败"); }
         Refresh();
     }
 
@@ -124,8 +125,8 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
                 2 => "过了。再快一点就是三星。",
                 _ => "过了。下次试试不用提示。"
             };
-            // 将死与困毙是两种赢法，孩子听到的说法也不同。
-            Status = _session.CheckedKing >= 0 ? "将死！" : "困毙！对方没子可走了";
+            // 题库口径只认将死；能走到 Solved 分支说明 DefenderIsLost() 为真，即防守方被将死。
+            Status = "将死，漂亮";
             _puzzles.RecordAttempt(_puzzleId, StartedAt, true, Stars, _session.AttackerMoves,
                 (long)(DateTime.UtcNow - StartedAt).TotalMilliseconds);
         }
@@ -215,17 +216,16 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
         Solved = false; HasResult = false; Stars = 0; Hint = ""; ResultText = "";
         ShowResultOverlay = false; StarText = "";
         Status = $"{_mateIn} 步之内将死";
+        if (pos is null)
+        {
+            // 题目已被移除：回关卡列表，不要用初始局面 + 空解法伪造一个「永远解不开」的关。
+            _main.ShowPuzzles();
+            return;
+        }
         RefreshNextLevel();
         StartedAt = DateTime.UtcNow;
-        if (pos is not null)
-        {
-            _mateIn = pos.Value.MateIn;
-            _session = CreateSession(pos.Value.Fen, pos.Value.SideToMove, pos.Value.MateIn, pos.Value.Solution);
-        }
-        else
-        {
-            _session = new PuzzleSession(Fen.Initial, Side.Red, _mateIn, []);
-        }
+        _mateIn = pos.Value.MateIn;
+        _session = CreateSession(pos.Value.Fen, pos.Value.SideToMove, pos.Value.MateIn, pos.Value.Solution);
         Refresh();
     }
 

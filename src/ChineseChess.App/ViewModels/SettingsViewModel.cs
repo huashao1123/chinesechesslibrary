@@ -17,14 +17,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly CloseBehaviorService _closeBehavior;
 
     [ObservableProperty] private string _closeBehaviorText = "每次询问";
-    [ObservableProperty] private int _restMinutes;
     [ObservableProperty] private bool _soundEnabled;
     [ObservableProperty] private bool _autoDifficulty;
     [ObservableProperty] private string _playerSide = "red";
     [ObservableProperty] private string _status = "";
     [ObservableProperty] private string _themeMode = Services.ThemeService.Light;
     [ObservableProperty] private string _saveHint = "改动会立刻保存";
-    [ObservableProperty] private string _versionText = "版本 1.0.0 · 数据位置 %LocalAppData%\\ChineseChess";
+    [ObservableProperty] private string _versionText = "";
 
     public IReadOnlyList<string> SideOptions => ["red", "black", "random"];
 
@@ -76,11 +75,22 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _db = db;
         _sound = sound;
         _closeBehavior = closeBehavior;
-        _restMinutes = 5;   // 休息固定 5 分钟，不再从数据库读取历史设置
-        _soundEnabled = settings.GetBool("sound_enabled", true);
-        _autoDifficulty = settings.GetBool("auto_difficulty", true);
-        _playerSide = settings.Get("player_side", "red");
-        _closeBehaviorText = closeBehavior.CurrentLabel;
+        try
+        {
+            _soundEnabled = settings.GetBool("sound_enabled", true);
+            _autoDifficulty = settings.GetBool("auto_difficulty", true);
+            _playerSide = settings.Get("player_side", "red");
+            _closeBehaviorText = closeBehavior.CurrentLabel;
+        }
+        catch (Exception ex)
+        {
+            // 读库失败不能让设置页打不开：保留默认值，并给出可见说明。
+            AppLog.Error(ex, "设置页读取失败");
+            Status = _content.Get("db_error");
+        }
+        // 版本号从程序集读（csproj <Version>），不要在 UI 里写死，否则发版必忘改。
+        var appVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
+        VersionText = $"版本 {appVersion} · 数据位置 {Db.DatabaseDirectory}";
         _themeMode = App.Theme?.Mode ?? Services.ThemeService.Light;
     }
 
@@ -106,18 +116,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
             CloseBehaviorText = _closeBehavior.CurrentLabel;
     }
 
-    [RelayCommand]
-    private void ChangeRest(string minutes)
-    {
-        if (!int.TryParse(minutes, out var m) || m is < 1 or > 120)
-        {
-            Status = "休息时长要在 1–120 分钟之间";
-            return;
-        }
-        _settings.SetInt("rest_seconds", m * 60);
-        RestMinutes = m;
-        Status = $"改成 {m} 分钟了";
-    }
 
     /// <summary>音效开关：写库的同时立刻改运行中的 SoundService，不用重启就生效。
     /// 复选框先改 SoundEnabled 再触发命令，所以这里读到的已是新状态。</summary>
@@ -133,6 +131,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [RelayCommand] private void ToggleAutoDifficulty()
     {
         _settings.SetBool("auto_difficulty", AutoDifficulty);
+        // 历史遗留的「首页手动选过难度」标记：自动难度打开时清掉，否则旧用户即使开了开关也永远不生效。
+        if (AutoDifficulty) _settings.Set("difficulty_manual_override", "0");
         SaveHint = "已保存";
     }
 

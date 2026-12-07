@@ -15,7 +15,7 @@
                     <TextBlock Text="下一盘，从这里开始" Classes="muted" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                    <TextBlock Text="v1.0" Classes="muted" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding VersionText}" Classes="muted" VerticalAlignment="Center" />
                     <arc:Button Content="{Binding ThemeLabel}" ToolTip.Tip="切换主题" Variant="Ghost" Size="Small"
                                 Command="{Binding ToggleThemeCommand}"
                                 HorizontalAlignment="Right" />

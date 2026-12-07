@@ -10,6 +10,21 @@
         <FluentTheme />
         <StyleInclude Source="avares://ChineseChess.App/Styles/AppStyles.axaml" />
     </Application.Styles>
+    <!-- 自绘棋盘遮罩 / 星级的两套画刷：按主题变体切换，避免深色模式下仍写死亮色或纯黑遮罩。 -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="OverlayScrimBrush" Color="#D9000000" />
+                    <SolidColorBrush x:Key="StarAccentBrush" Color="#B8860B" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="OverlayScrimBrush" Color="#D9000000" />
+                    <SolidColorBrush x:Key="StarAccentBrush" Color="#FFC107" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
     <!-- 托盘图标必须声明在 Application 级别（TrayIcon.Icons），运行时才 new 一个不会注册进系统托盘。 -->
     <TrayIcon.Icons>
         <TrayIcons>
@@ -27,7 +42,6 @@
     <Application.DataTemplates>
         <DataTemplate DataType="{x:Type vm:HomeViewModel}"><views:HomeView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:GameViewModel}"><views:GameView /></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:ReviewPlaceholderViewModel}"><views:ReviewPlaceholderView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:ReviewViewModel}"><views:ReviewView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:RestViewModel}"><views:RestView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView /></DataTemplate>

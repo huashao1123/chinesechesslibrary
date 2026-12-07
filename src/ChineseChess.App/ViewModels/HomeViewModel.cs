@@ -33,7 +33,9 @@ public sealed partial class HomeViewModel : ViewModelBase
     partial void OnNoticeChanged(string value) => OnPropertyChanged(nameof(HasNotice));
 
     public IReadOnlyList<string> LevelNames => AiLevel.All.Select(l => l.Name).ToArray();
-    public IReadOnlyList<string> LevelSubtitles => ["刚学棋，会漏看", "和你差不多", "有点强，要认真想", "很强，输了不丢人"];
+    /// <summary>版本标签：从程序集读，HomeView 右上角显示，不再写死 v1.0。</summary>
+    public string VersionText => "v" + (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(2) ?? "0.0");
+
 
     /// <summary>主卡片按钮文案：有未完成对局时直接继续，否则展开难度选择。</summary>
     public string MainActionText => HasUnfinished ? "继续对局" : "开始对弈";
@@ -55,19 +57,32 @@ public sealed partial class HomeViewModel : ViewModelBase
         _content = content;
         _puzzles = puzzles;
 
-        var unfinished = games.ResumeUnfinished();
-        HasUnfinished = unfinished is not null;
-        if (unfinished is not null)
+        try
         {
-            MainTitle = "继续上次对局";
-            MainSubtitle = $"{unfinished.AiLevelName} · 第 {unfinished.MoveCount} 手";
-        }
-        else if (_settings.Get("first_run", "1") == "1")
-            MainTitle = "开始第一局";
-        else
-            MainTitle = "开始新的一局";
+            var unfinished = games.ResumeUnfinished();
+            HasUnfinished = unfinished is not null;
+            if (unfinished is not null)
+            {
+                MainTitle = _content.Get("home_continue");
+                MainSubtitle = $"{unfinished.AiLevelName} · 第 {unfinished.MoveCount} 手";
+            }
+            else if (_settings.Get("first_run", "1") == "1")
+                MainTitle = _content.Get("home_first");
+            else
+                MainTitle = _content.Get("home_new");
 
-        RefreshPuzzleProgress();
+            RefreshPuzzleProgress();
+        }
+        catch (Exception ex)
+        {
+            // 页面级降级：读库失败也要能进首页，只是「继续对局」不可用并给出可见说明。
+            AppLog.Error(ex, "首页读取失败");
+            HasUnfinished = false;
+            MainTitle = _content.Get("home_new");
+            MainSubtitle = _content.Get("db_error");
+            FooterStatus = _content.Get("db_error");
+            PuzzleProgress = _content.Get("db_error");
+        }
         ThemeLabel = App.Theme?.Mode switch
         {
             Services.ThemeService.Dark => "深色",
@@ -85,11 +100,19 @@ public sealed partial class HomeViewModel : ViewModelBase
     {
         if (!DbAvailable)
         {
-            PuzzleProgress = "记录不可用，闯关暂不可用";
+            PuzzleProgress = _content.Get("db_error");
             return;
         }
-        var puzzleList = _puzzles.ListPuzzles();
-        PuzzleProgress = $"{puzzleList.Count(p => p.Stars > 0)} / {puzzleList.Count} 关";
+        try
+        {
+            var puzzleList = _puzzles.ListPuzzles();
+            PuzzleProgress = $"{puzzleList.Count(p => p.Stars > 0)} / {puzzleList.Count} 关";
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "闯关进度读取失败");
+            PuzzleProgress = _content.Get("db_error");
+        }
     }
 
     [RelayCommand]
@@ -104,7 +127,9 @@ public sealed partial class HomeViewModel : ViewModelBase
     private void StartAtLevel(int level)
     {
         _settings.SetInt("difficulty", level);
-        _settings.Set("difficulty_manual_override", "1");
+        // 不再写 difficulty_manual_override=1：首页选难度是「这一局用这个对手」，不是「关掉自动难度」。
+        // 自动难度只由设置页的开关（auto_difficulty）控制，否则孩子一旦在首页选过一次难度，
+        // 自动难度就永久失效且无处恢复。
         _settings.Set("first_run", "0");
         _main.StartNewGame(level);
     }

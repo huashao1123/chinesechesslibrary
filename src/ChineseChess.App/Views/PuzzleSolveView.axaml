@@ -14,7 +14,7 @@
 
             <!-- 闯关结算（成功 / 失败），盖在棋盘上 -->
             <Border IsVisible="{Binding ShowResultOverlay}" CornerRadius="14"
-                    Background="#D9000000" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                    Background="{DynamicResource OverlayScrimBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                 <Border Classes="card" MaxWidth="400" Padding="32"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
                     <StackPanel Spacing="14" HorizontalAlignment="Center">
@@ -27,7 +27,7 @@
                                    Foreground="{arc:ArcDesignTokenResource Danger}"
                                    IsVisible="{Binding !Solved}" />
                         <TextBlock Text="{Binding StarText}" FontSize="40" HorizontalAlignment="Center"
-                                   Foreground="#FFC107" IsVisible="{Binding Solved}" />
+                                   Foreground="{DynamicResource StarAccentBrush}" IsVisible="{Binding Solved}" />
                         <TextBlock Text="{Binding ResultText}" FontSize="16" TextWrapping="Wrap"
                                    HorizontalAlignment="Center" TextAlignment="Center"
                                    Foreground="{arc:ArcDesignTokenResource TextSecondary}" />

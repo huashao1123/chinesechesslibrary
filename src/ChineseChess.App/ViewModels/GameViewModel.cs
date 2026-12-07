@@ -95,9 +95,15 @@ public sealed partial class GameViewModel : ViewModelBase
         UndoRemaining = _session.UndoRemaining;
         CanUndo = !IsThinking && !_session.IsOver && UndoRemaining > 0;
         CanHint = !IsThinking && !_session.IsOver && HintRemaining > 0 && _session.SideToMove == _session.PlayerSide;
-        StatusText = _session.IsOver ? ResultText() : playerInCheck ? "你被将军了" : IsThinking ? "他正在想…" : "轮到你走";
-        CapturedByPlayer = string.Join(" ", _session.Moves.Where(m => m.Move.From >= 0 && m.Captured < 0).Select(m => Piece.NameOf(m.Captured)));
-        CapturedByAi = string.Join(" ", _session.Moves.Where(m => m.Captured > 0).Select(m => Piece.NameOf(m.Captured)));
+        StatusText = _session.IsOver ? ResultText() : playerInCheck ? _content.Get("s2_check")
+            : IsThinking ? _content.Get("s2_thinking") : _content.Get("s2_your_turn");
+        // 吃子统计按「走子方」归属，而不是被吃子的颜色：执黑时玩家吃的是红子，按颜色分必然反。
+        CapturedByPlayer = string.Join(" ", _session.Moves
+            .Where(m => m.Mover == _session.PlayerSide && m.Captured != 0)
+            .Select(m => Piece.NameOf(m.Captured)));
+        CapturedByAi = string.Join(" ", _session.Moves
+            .Where(m => m.Mover != _session.PlayerSide && m.Captured != 0)
+            .Select(m => Piece.NameOf(m.Captured)));
     }
 
     /// <summary>刷新对局时间显示；终局后停表并停掉定时器，数字定格在结束那一刻。</summary>
@@ -109,6 +115,8 @@ public sealed partial class GameViewModel : ViewModelBase
             _clock.Stop();
         }
         ElapsedText = FormatElapsed(_elapsed.Elapsed);
+        // 每 tick 把累计在线时长报给主 VM，供休息阈值判定（不再用 UtcNow - StartedAtUtc）。
+        _main.ReportGameplaySeconds((int)_elapsed.Elapsed.TotalSeconds);
     }
 
     /// <summary>已用时间 → MM:SS，超过一小时用 HH:MM:SS。</summary>
@@ -122,9 +130,9 @@ public sealed partial class GameViewModel : ViewModelBase
 
     private string ResultText() => _session.Status.Result switch
     {
-        GameResult.RedWin => _session.PlayerSide == Side.Red ? "你赢了" : "这盘没赢下来",
-        GameResult.BlackWin => _session.PlayerSide == Side.Black ? "你赢了" : "这盘没赢下来",
-        _ => _session.Status.Reason == GameEndReason.Stalemate ? "你没子可走了" : "和棋"
+        GameResult.RedWin => _session.PlayerSide == Side.Red ? _content.Get("s2_win") : _content.Get("s2_lose"),
+        GameResult.BlackWin => _session.PlayerSide == Side.Black ? _content.Get("s2_win") : _content.Get("s2_lose"),
+        _ => _session.Status.Reason == GameEndReason.Stalemate ? _content.Get("s2_stalemate") : _content.Get("s2_draw")
     };
 
     /// <summary>
@@ -203,7 +211,8 @@ public sealed partial class GameViewModel : ViewModelBase
         _ = captured;
 
         var status = _session.ApplyMove(move, before, after);
-        _games.AppendMove(_session.Id, _session.Moves[^1]);
+        // 落库失败只提示、不中断对局：early-return 会让「轮到 AI 但 AI 永不思考」卡死棋盘。
+        TryAppendMove(_session.Id, _session.Moves[^1]);
         // 这步若将军：只说「将军」，不再说「吃」；否则按有无吃子播报。
         PlayMoveCue(afterBoard, moverSide: _session.PlayerSide, captured != 0);
         SyncBoard();
@@ -223,7 +232,7 @@ public sealed partial class GameViewModel : ViewModelBase
         _aiCts = cts;
         IsThinking = true;
         CanUndo = false;
-        StatusText = "他正在想…";
+        StatusText = _content.Get("s2_thinking");
 
         // 3 秒后提示「他想了很久…」；用同一个 CTS 配对取消与释放。
         _slowCts?.Dispose();
@@ -233,7 +242,7 @@ public sealed partial class GameViewModel : ViewModelBase
         {
             await Task.Delay(3000, slowCts.Token).ContinueWith(_ => { });
             if (!slowCts.IsCancellationRequested)
-                EngineService.PostToUi(() => { if (IsThinking) StatusText = "他想了很久…"; });
+                EngineService.PostToUi(() => { if (IsThinking) StatusText = _content.Get("ai_slow"); });
         });
 
         try
@@ -257,7 +266,7 @@ public sealed partial class GameViewModel : ViewModelBase
                     var after = Evaluation.Evaluate(afterBoard, Side.Red);
                     _ = cap;
                     var status = _session.ApplyMove(chosen, before, after);
-                    _games.AppendMove(_session.Id, _session.Moves[^1]);
+                    TryAppendMove(_session.Id, _session.Moves[^1]);
                     // AI 走子同理：将军优先于吃子语音。
                     PlayMoveCue(afterBoard, moverSide: Piece.Opponent(_session.PlayerSide), cap != 0);
                     SyncBoard();
@@ -404,17 +413,10 @@ public sealed partial class GameViewModel : ViewModelBase
     [RelayCommand]
     private void SaveGame()
     {
-        try
-        {
-            // 不调用 Finish()：那会把未终局的对局标记为已结束并触发复盘/休息流程。
-            SaveStatus = $"已保存 · 第 {_session.MoveCount} 手";
-            Hint = SaveStatus;
-        }
-        catch (Exception ex)
-        {
-            SaveStatus = "这盘暂时存不下来";
-            Hint = ex.Message;
-        }
+        // 不调用 Finish()：那会把未终局的对局标记为已结束并触发复盘/休息流程。
+        // 这里没有任何会抛异常的操作，不需要 try/catch 包一层假的「存不下来」。
+        SaveStatus = $"已保存 · 第 {_session.MoveCount} 手";
+        Hint = SaveStatus;
     }
 
     /// <summary>
@@ -451,7 +453,32 @@ public sealed partial class GameViewModel : ViewModelBase
             return;
         }
         if (_session.MoveCount >= 10) { _session.Resign(); Finish(); }
-        else _main.ShowHome();
+        else
+        {
+            // 短局（<10 手）退出：也要把这一局记进休息累计（1 局 + 实际在线时长），
+            // 否则反复「开 9 手就退出」可以永远绕过 10 局 / 45 分钟的休息提醒。
+            if (!_main.RecordAbandonedGame((int)_elapsed.Elapsed.TotalSeconds)) _main.ShowHome();
+        }
+    }
+
+    /// <summary>
+    /// 落库一手。失败时给可见反馈（SaveStatus / Hint）并返回 false，不抛异常炸掉对局页。
+    /// 调用方不据此中断对局：跳过 AI 思考会让棋盘卡死，比「这一手没记进库」严重得多。
+    /// </summary>
+    private bool TryAppendMove(Guid gameId, MoveRecord move)
+    {
+        try
+        {
+            _games.AppendMove(gameId, move);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "落库失败");
+            SaveStatus = _content.Get("db_write_fail");
+            Hint = SaveStatus;
+            return false;
+        }
     }
 
     public override void Dispose()

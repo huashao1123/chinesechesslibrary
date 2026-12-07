@@ -17,7 +17,7 @@ public sealed class AppStateMachine
         var legal = Current switch
         {
             AppState.Idle => next is AppState.Playing,
-            AppState.Playing => next is AppState.Reviewing,
+            AppState.Playing => next is AppState.Reviewing or AppState.Idle,
             AppState.Reviewing => next is AppState.Resting,
             AppState.Resting => next is AppState.Idle,
             _ => false
@@ -26,6 +26,17 @@ public sealed class AppStateMachine
             throw new InvalidOperationException($"非法状态转移：{Current} → {next}");
         Current = next;
         return Current;
+    }
+
+    /// <summary>
+    /// 对局中途退出（未终局、&lt;10 手不记负）时走这条合法转移：Playing → Idle。
+    /// 与 <see cref="ResetToIdle"/> 不同，它是状态机认可的正常流转，不是异常恢复。
+    /// </summary>
+    public bool TryExitGame()
+    {
+        if (Current != AppState.Playing) return false;
+        Current = AppState.Idle;
+        return true;
     }
 
     /// <summary>从任意状态重置到 Idle（仅供应用启动/异常恢复，不参与正常流转）。</summary>

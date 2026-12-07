@@ -77,10 +77,7 @@ public partial class App : Application
     {
         try
         {
-            var dir = Db.DatabaseDirectory;
-            Directory.CreateDirectory(dir);
-            File.AppendAllText(Path.Combine(dir, "tray-diagnostics.log"),
-                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}");
+            AppLog.Info($"[tray] {message}");
         }
         catch { /* 日志失败不影响主流程 */ }
     }
@@ -99,13 +96,14 @@ public partial class App : Application
             new PuzzleRepository(Db).ImportBuiltin(Path.Combine(Db.DatabaseDirectory, "puzzles", "builtin.json"));
             DbAvailable = true;
         }
-        catch
+        catch (Exception ex)
         {
             DbAvailable = false;
+            AppLog.Error(ex, "主数据库启动失败，已降级到临时库");
             // 降级到临时库后必须跑迁移，否则后续仓储查询 settings/rest_state 会报 no such table。
             Db = new Db(Path.Combine(Path.GetTempPath(), "chinesechess-memory.db"));
             try { Migrations.Migrate(Db); }
-            catch { /* 临时库也不可用时只能让上层按 DbAvailable=false 处理 */ }
+            catch (Exception ex2) { AppLog.Error(ex2, "临时库也不可用，只能按 DbAvailable=false 处理"); }
         }
 
         Content ??= new ContentProvider();
@@ -117,7 +115,33 @@ public partial class App : Application
         RestGuard = new RestGuard(new SystemClock(), restStore);
         RestGuard.ResumeOnStartup();
 
-        var main = new MainViewModel(Db, settings, Content, RestGuard);
+        MainViewModel main;
+        try
+        {
+            main = new MainViewModel(Db, settings, Content, RestGuard);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "主界面初始化失败");
+            // 连主 VM 都建不出来：退到临时库再试一次，保证窗口能起来而不是静默退出。
+            DbAvailable = false;
+            Db = new Db(Path.Combine(Path.GetTempPath(), "chinesechess-memory.db"));
+            try { Migrations.Migrate(Db); }
+            catch (Exception ex2) { AppLog.Error(ex2, "回退临时库迁移失败"); }
+            settings = new SettingsRepository(Db);
+            Content ??= new ContentProvider();
+            RestGuard = new RestGuard(new SystemClock(), new RestStateStore(Db));
+            main = new MainViewModel(Db, settings, Content, RestGuard);
+        }
+
+        // 未处理异常兜底：写日志而不是静默消失，便于排查「点了没反应 / 突然退出」。
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            AppLog.Error(e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString() ?? "unknown"), "AppDomain 未处理异常");
+        Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            AppLog.Error(e.Exception, "UI 线程未处理异常");
+            e.Handled = true;   // 记录但不让单个页面的异常把整个应用带走
+        };
         Main = main;
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -130,10 +154,16 @@ public partial class App : Application
                 .OfType<Avalonia.Controls.TrayIcon>().FirstOrDefault();
             LogTray(Tray is null ? "FAILED: XAML tray icon not found" : "OK: XAML tray icon found");
 
-            // 休息未结束：不渲染首页，直接进 S4。
-            if (RestGuard.IsResting) main.ShowRest();
-            else main.ShowHome();
-
+            try
+            {
+                // 休息未结束：不渲染首页，直接进 S4。
+                if (RestGuard.IsResting) main.ShowRest();
+                else main.ShowHome();
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error(ex, "首屏加载失败");
+            }
             desktop.Exit += (_, _) =>
             {
                 RestGuard.Checkpoint();

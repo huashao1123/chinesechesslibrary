@@ -27,7 +27,7 @@ public sealed class DbTests
         using var connection = db.Open();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = "PRAGMA user_version;";
-        Assert.AreEqual(3, Convert.ToInt32(cmd.ExecuteScalar()));
+        Assert.AreEqual(Migrations.CurrentVersion, Convert.ToInt32(cmd.ExecuteScalar()));
 
         cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table';";
         Assert.IsTrue(Convert.ToInt32(cmd.ExecuteScalar()) >= 10);

@@ -69,8 +69,9 @@ public sealed class SoundService
                 var wav = LoadResource(resourceUri);
                 if (wav is not null)
                 {
-                    // SND_MEMORY(0x4) | SND_NODEFAULT(0x2)：从内存字节播放，且不回退到系统默认音。
-                    PlaySoundMemory(wav, IntPtr.Zero, 0x4 | 0x2);
+                    // SND_MEMORY(0x4) | SND_NODEFAULT(0x2) | SND_ASYNC(0x1)：从内存字节播放、不回退默认音，
+                    // 且异步播放——同步模式会阻塞到语音播完，连续几次提示音会在闸门里排队串行播。
+                    PlaySoundMemory(wav, IntPtr.Zero, 0x4 | 0x2 | 0x1);
                     return;
                 }
             }

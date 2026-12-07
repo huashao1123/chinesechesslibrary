@@ -29,13 +29,10 @@ public sealed class ThemeService(SettingsRepository settings)
     public bool IsDark => ArcThemeManager.Current?.IsDark ?? false;
 
     /// <summary>应用启动时调用；ArcTheme 由 UseArcControls() 创建于 AppBuilder。</summary>
-    public void ApplyStartup()
-    {
-        Apply(Mode, persist: false);
-    }
+    public void ApplyStartup() => Apply(Mode);
 
     /// <summary>切换主题并持久化。无效值回退为浅色。</summary>
-    public bool SetMode(string? mode)
+    public void SetMode(string? mode)
     {
         var value = Normalize(mode);
         if (value != Mode)
@@ -43,8 +40,7 @@ public sealed class ThemeService(SettingsRepository settings)
             Mode = value;
             _settings.Set("theme_mode", value);
         }
-        Apply(value, persist: false);
-        return true;
+        Apply(value);
     }
 
     private static string Normalize(string? value) => value switch
@@ -54,10 +50,8 @@ public sealed class ThemeService(SettingsRepository settings)
         _ => Light
     };
 
-    private void Apply(string mode, bool persist)
+    private void Apply(string mode)
     {
-        if (persist) _settings.Set("theme_mode", mode);
-
         var appearance = mode switch
         {
             Dark => ArcAppearance.Dark,

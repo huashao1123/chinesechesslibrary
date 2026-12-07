@@ -5,7 +5,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <ApplicationIcon />
+    <!-- 版本号单一来源：设置页 / 首页都从程序集读，不要在 UI 里写死。 -->
+    <Version>1.1.0</Version>
+    <ApplicationIcon>Assets\tray.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">

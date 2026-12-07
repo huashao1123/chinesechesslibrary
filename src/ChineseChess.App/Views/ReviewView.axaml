@@ -5,7 +5,7 @@
              xmlns:views="using:ChineseChess.App.Views"
              x:Class="ChineseChess.App.Views.ReviewView"
              x:DataType="vm:ReviewViewModel">
-    <Grid Background="#D9000000">
+    <Grid Background="{DynamicResource OverlayScrimBrush}">
         <Border Background="{arc:ArcDesignTokenResource Surface}" CornerRadius="12" Width="760" Padding="24"
                 HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel Spacing="12">
