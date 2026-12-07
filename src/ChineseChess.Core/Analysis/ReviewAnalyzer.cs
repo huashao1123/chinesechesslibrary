@@ -15,14 +15,19 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
         // 1. drop = 走子方视角的分数损失（正数=变差）。
         // 红方永远是首手（Fen.Initial 为 "w"），与玩家执红/执黑无关；
         // 早期版本用 PlayerSide 当首手，导致执黑时每一手的走子方与 loss 符号全反。
+        //
+        // 关键修复：复盘只挑「玩家自己」的失误。原来把 AI 走的着法也一起按 drop 排序，
+        // 结果关键点里混进 AI 的失误，界面却写成「你丢了一个子」——显示的其实是 AI 的失误。
         var scored = new List<(int Index, int Loss)>();
         for (var i = 0; i < record.Moves.Count; i++)
         {
-            var m = record.Moves[i];
             var mover = MoverAt(i);
+            if (mover != record.PlayerSide) continue;   // 跳过 AI 的着法
+            var m = record.Moves[i];
             var loss = EvalDelta.Loss(m.EvalBeforeCp, m.EvalAfterCp, mover);
             scored.Add((i, loss));
         }
+        if (scored.Count == 0) return new ReviewReport([]);
 
         // 2. 取 drop 最大的前 8。
         var candidates = scored.OrderByDescending(x => x.Loss).Take(8).ToList();
@@ -45,6 +50,11 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
         // 5. 取前 3，按 ply 排序。
         var selected = merged.Take(3).OrderBy(i => i).ToArray();
 
+        // 复盘用的「无失误」档：Noise=0、BlunderRate=0，专门给建议着法。
+        // 原来用 AiLevel.Classmate（Noise=90 / BlunderRate=0.35）会注入人类失误噪声，
+        // 算出来的「最佳着法」本身可能就是坏棋，不能拿来当正确答案。
+        var reviewLevel = new AiLevel("review", MaxDepth: 5, Noise: 0,
+            BlunderRate: 0, MinBlunderLoss: 0, MaxBlunderLoss: 0, TimeLimitMs: 2000);
         var analyzer = new Search(options.Seed);
         var points = new List<KeyPoint>();
         foreach (var idx in selected)
@@ -58,9 +68,7 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
             var boardAt = ReplayTo(record, idx);
             var beforeFen = Fen.ToFen(boardAt, mover);
 
-            // 局部浅层搜索取最佳着法（固定 Classmate 档 + 固定 seed）。
-            var result = analyzer.FindBestMove(boardAt, mover, AiLevel.Classmate, cancellationToken);
-            var best = result.BestMove != default ? result.BestMove : move.Move;
+            var best = FindBetterMove(analyzer, boardAt, mover, move.Move, reviewLevel, cancellationToken);
 
             var errorType = Classify(record, idx, move, best);
             var (threats, suggestions) = BuildHighlights(boardAt, best, errorType);
@@ -77,6 +85,39 @@ public sealed class ReviewAnalyzer : IReviewAnalyzer
 
     /// <summary>第 idx 手的走子方：初始局面红先，之后红黑交替。</summary>
     private static Side MoverAt(int idx) => idx % 2 == 0 ? Side.Red : Side.Black;
+
+    /// <summary>
+    /// 在走子前的局面里找一个「更好、且不同于玩家实际走法」的着法。
+    /// 绝不能把玩家刚走的那步当成建议——否则界面会说「更好的走法」却高亮同一个错棋，
+    /// 第三屏还会把重走错棋判成「对了」。
+    /// </summary>
+    private static Move FindBetterMove(Search analyzer, Board boardAt, Side mover,
+        Move played, AiLevel reviewLevel, CancellationToken ct)
+    {
+        var legal = new List<Move>(64);
+        MoveGenerator.GenerateLegalMoves(boardAt, mover, legal);
+        if (legal.Count == 0) return played;
+
+        var searchBoard = boardAt.Clone();
+        var result = analyzer.FindBestMove(searchBoard, mover, reviewLevel, ct);
+        if (result.BestMove != default && result.BestMove != played && legal.Contains(result.BestMove))
+            return result.BestMove;
+
+        // 搜索结果恰好就是玩家走的错棋（或返回空）：退而从合法着法里挑一个不同的。
+        // 用静态评估给候选排序，取对走子方最有利的一个，至少不是原错棋。
+        var moverSign = mover == Side.Red ? 1 : -1;   // Evaluate 恒为红方视角
+        Move fallback = default;
+        var bestScore = int.MinValue;
+        foreach (var m in legal)
+        {
+            if (m == played) continue;
+            var after = boardAt.Clone();
+            MoveGenerator.MakeMove(after, m);
+            var score = moverSign * Evaluation.Evaluate(after, Side.Red);
+            if (score > bestScore) { bestScore = score; fallback = m; }
+        }
+        return fallback != default ? fallback : (legal.Count > 0 ? legal[0] : played);
+    }
 
     /// <summary>
     /// 归到玩家名下的失误关键点数，用于 games.blunder_count（难度自适应）。

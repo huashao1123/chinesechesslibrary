@@ -253,9 +253,10 @@ public sealed partial class ReviewViewModel : ViewModelBase
         _retrySelected = -1;
         _retryLegalTargets = [];
 
-        var expectedFrom = point.SuggestedSquares.Count > 0 ? point.SuggestedSquares[0] : -1;
-        var expectedTo = point.SuggestedSquares.Count > 1 ? point.SuggestedSquares[^1] : -1;
-        if (move.From == expectedFrom && move.To == expectedTo)
+        // 判定用 KeyPoint.BestMove（分析器保证它 ≠ 玩家实际走法）。
+        // 原来错用 SuggestedSquares（只是高亮数组，且 best 会回退成原错棋），
+        // 会把「重走一遍错棋」判成「对了」。
+        if (move == point.BestMove)
         {
             RefreshRetryBoard(interactive: false, move);   // 走对了：棋盘停在这一手上
             RetryHint = "对了！就是这个位置。下次记住这个思路。";

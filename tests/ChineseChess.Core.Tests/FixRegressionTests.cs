@@ -247,6 +247,70 @@ public sealed class FixRegressionTests
         }
     }
 
+    // ---------- 复盘只挑玩家失误、建议着法不等于原错棋（评审回归） ----------
+
+    /// <summary>从初始局面生成 4 手合法着法（红/黑/红/黑）。</summary>
+    private static List<MoveRecord> BuildFourLegalPlies()
+    {
+        var board = Fen.Parse(Fen.Initial);
+        var records = new List<MoveRecord>();
+        for (var i = 0; i < 4; i++)
+        {
+            var side = i % 2 == 0 ? Side.Red : Side.Black;
+            var legal = new List<Move>(64);
+            MoveGenerator.GenerateLegalMoves(board, side, legal);
+            Assert.IsTrue(legal.Count > 0);
+            var m = legal[i % legal.Count];
+            var cap = MoveGenerator.MakeMove(board, m);
+            records.Add(new MoveRecord(i, m, cap, false, 0, 0));
+        }
+        return records;
+    }
+
+    [TestMethod]
+    public void ReviewAnalyzer_OnlyPicksPlayerMoves()
+    {
+        // 玩家执红（偶数手）。给 AI（黑，奇数手）一个巨大的 drop，玩家一个较小的 drop。
+        // 修复前：AI 那手 drop 最大，会被当成关键点，界面写成「你丢了一个子」——其实是 AI 的失误。
+        var records = BuildFourLegalPlies();
+        records[1] = records[1] with { EvalBeforeCp = 0, EvalAfterCp = 900 };   // 黑(AI)巨亏
+        records[2] = records[2] with { EvalBeforeCp = 500, EvalAfterCp = 0 };   // 红(玩家)小亏
+
+        var record = new GameRecord
+        {
+            Id = Guid.NewGuid(), StartedAtUtc = DateTime.UtcNow,
+            AiLevelIndex = 0, AiLevelName = "小师弟", PlayerSide = Side.Red,
+            Moves = records, UndoEvents = []
+        };
+
+        var report = new ReviewAnalyzer().Analyze(record, new AnalysisOptions());
+        Assert.IsTrue(report.Points.Count > 0, "玩家的失误应被挑出来");
+        foreach (var p in report.Points)
+            Assert.AreEqual(0, p.Ply % 2,
+                "关键点必须是玩家（红方）走的着法，不能是 AI 的着法");
+        Assert.IsFalse(report.Points.Any(p => p.Ply == 1),
+            "AI 那手（ply=1）drop 再大也不能进复盘关键点");
+    }
+
+    [TestMethod]
+    public void ReviewAnalyzer_BestMoveNeverEqualsPlayed()
+    {
+        var records = BuildFourLegalPlies();
+        records[2] = records[2] with { EvalBeforeCp = 500, EvalAfterCp = 0 };
+        var record = new GameRecord
+        {
+            Id = Guid.NewGuid(), StartedAtUtc = DateTime.UtcNow,
+            AiLevelIndex = 0, AiLevelName = "小师弟", PlayerSide = Side.Red,
+            Moves = records, UndoEvents = []
+        };
+
+        var report = new ReviewAnalyzer().Analyze(record, new AnalysisOptions());
+        Assert.IsTrue(report.Points.Count > 0);
+        foreach (var p in report.Points)
+            Assert.AreNotEqual(p.PlayedMove, p.BestMove,
+                "建议着法不能等于玩家刚走的那步错棋，否则「解决方法」等于没给");
+    }
+
     private sealed class TempDbScope : IDisposable
     {
         public Db Db { get; }
