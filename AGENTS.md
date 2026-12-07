@@ -1,0 +1,81 @@
+# AGENTS.md — 少儿中国象棋（离线人机对战客户端）
+
+Windows 桌面、纯离线的儿童中国象棋人机对弈客户端。.NET 10 + Avalonia 12.2.1 + TKCode.Arc 1.3.2 + SQLite。
+面向儿童用户：界面文案、难度档位、强制休息等都属于**产品口径**，改代码前先看 docs。
+
+## 1. 仓库结构
+
+```
+ChineseChess.slnx            # 4 个项目（.slnx 新格式，不是 .sln）
+src/ChineseChess.Core        # 规则引擎 + AI + 领域类型，**零 NuGet 包引用**
+src/ChineseChess.Storage     # SQLite 持久化（Microsoft.Data.Sqlite 10.0.15），依赖 Core
+src/ChineseChess.App         # Avalonia UI（Avalonia.Desktop/Themes.Fluent/Fonts.Inter + TKCode.Arc + CommunityToolkit.Mvvm）
+tests/ChineseChess.Core.Tests# MSTest 4.2.3，141 个测试；同时引用 Core/Storage/App
+tools/PuzzleVerifier         # 杀法题库生成/校验 CLI，**不在 slnx 内**，需单独 run
+content/  puzzles/           # JSON 资源，由 App 以 AvaloniaResource 链入
+docs/                        # 产品方案、UI 规格、Core 契约、测试矩阵、技术验证报告；archive/ 为作废旧稿
+```
+
+依赖方向必须是 `App -> Storage -> Core`。**Core 不允许加任何包引用**（它要保持可单测、可移植、无第三方依赖）。
+
+## 2. 构建与验证
+
+**所有构建、测试、性能判断一律用 `-c Release`。** Debug 下同套测试慢约 10 倍（perft(5) 从 12 s 变成 115 s）。
+
+```powershell
+dotnet build ChineseChess.slnx -c Release      # 约 27 s（首次还原后）
+dotnet test  ChineseChess.slnx -c Release      # 141 个测试，约 18 s
+dotnet run --project src/ChineseChess.App -c Release                       # 启动窗口（单实例）
+dotnet run --project tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release -- --generate puzzles/builtin.json
+```
+
+- 本机装了 SDK 5/6/9/10/11，仓库**没有 global.json**；任一能编译 `net10.0` 的 SDK 都可以，别顺手加 global.json 锁版本（会破坏别人的环境）。
+- 冒烟验证 UI 时用 `--no-build` 配合超时，避免重复编译。
+- 「构建通过」不等于「运行正常」：Arc 有多个编译能过、启动才炸的坑（见第 4 节）。
+
+## 3. 硬性口径（以代码为准，不要照抄文档）
+
+- **AI 难度参数只认 `src/ChineseChess.Core/Engine/AiLevel.cs`**，文档/注释与代码冲突时以代码为准。
+  四档：小师弟(深度2/噪声150/失误60%/上限300/400ms)、同班同学(3/90/35%/220/800ms)、大师兄(5/40/15%/160/1600ms)、小棋王(6/0/0%/0/2500ms)。`MinBlunderLoss` 必须为 0，否则失误注入会失效。
+- 评估分单位叫**厘兵**。
+- 棋盘：`sbyte[90]`，`index = row*9 + col`；**row 0 是黑方底线，row 9 是红方底线**；符号即颜色（正红负黑），绝对值即棋种。
+- 走子用 `MakeMove/UnmakeMove` 原地回退，**不克隆棋盘**——这是 perft 性能的前提，别为了“代码干净”改成克隆。
+- 困毙与将死在中国象棋里都判负，搜索里 `moves.Count == 0` 一律按输处理。测试断言“请将死”会失败。
+- 强制休息：累计 10 局或 45 分钟 → 休息 10 分钟。
+
+## 4. 已知坑（踩过的，别重踩）
+
+- **Arc 1.3.2**：
+  - 只能用 `arc:SegmentedOption`，`<arc:SegmentedItem>` 编译通过但启动抛 `MethodAccessException`。
+  - `arc:Countdown` 单位标签硬编码英文，改用自绘 `TextBlock`。
+  - 官方 README 是 1.3.3 的，`ArcAppearance` / `ArcAccentPreset` / `WithTheme` 在 1.3.2 不存在。
+  - 正确注册：`.UsePlatformDetect().UseArc(arc => arc.UseArcControls())`，不写 `WithTheme`/`StyleInclude`；`App.axaml` 保留 `<FluentTheme/>` 供原生控件。
+  - Arc 没有通用 List，列表用原生 `ListBox`；`arc:Popover` 渲染在独立 PopupRoot，不会被截进分享图。
+- **XAML 必须显式设中文字体栈** `Microsoft YaHei UI, Microsoft YaHei, SimHei, Segoe UI`（Arc 的 Geist 不含中文字形）。
+- 颜色/间距用 Arc 设计令牌，**不写十六进制**；文案不用感叹号。
+- **`C:\Users\longhaihua\Directory.Build.props` 会把 `C:` 下的临时工程 TFM 锁成 net6.0**。本仓库在 `D:` 不受影响；若在 `C:` 临时目录建探针工程，必须放一个空 `Directory.Build.props` 截断继承。
+- **`.gitignore` 里有 `publish/**/*.app`**：历史上裸写 `*.app` 把 `src/ChineseChess.App` 整个源码目录忽略掉了，已修。改动 .gitignore 时先确认不会再次误伤源码目录。
+- 测试项目模板生成的 `UnitTest1.cs` / `Test1.cs` 要删，否则重复定义编译失败。
+- 性能结论必须有“故意做错”的对照组，否则不知道测量仪器是否在工作。
+
+## 5. 修改代码时的约定
+
+- 先读 docs 对应章节再动手；`docs/archive/` 是作废稿，**不要当依据**。
+- 最小改动、保持现有命名与分层；不新增依赖（尤其 Core）。
+- 涉及数据库 schema、迁移、发布配置、认证/支付类逻辑的改动，**必须先跟用户确认**。
+- 改了 Core 公共签名，同步更新 `docs/Core接口契约.md`；改了界面，同步 `docs/UI规格说明.md`；改了 AI 参数或规则，同步 `docs/测试用例矩阵.md`。
+- 新增规则/引擎逻辑必须配测试，测试按 `docs/测试用例矩阵.md` 的编号体系（R/N/C/B/A/K/P/L/E）归类。
+- **README.md 目前滞后**（仍写“只有 2 个项目、App/Storage 未实现”，实际 4 个项目都已落地）。修文档时顺手纠正，不要把 README 的旧描述当现状。
+- 提交信息沿用现有风格：`feat: …` / `fix: …`，中文描述。
+
+## 6. 常见任务入口
+
+| 任务 | 从哪里看 |
+|---|---|
+| 规则/走法/胜负 | `src/ChineseChess.Core/{MoveGenerator,Referee,RuleContext,RepetitionTracker,Zobrist}.cs` |
+| AI 搜索与难度 | `src/ChineseChess.Core/Engine/{Search,Evaluation,AiLevel,MateSolver}.cs` |
+| 复盘分析 | `src/ChineseChess.Core/Analysis/ReviewAnalyzer.cs` |
+| 对局流程/点击解析 | `src/ChineseChess.Core/{GameSession,BoardClickResolver,PuzzleSession}.cs` |
+| 持久化/迁移/备份 | `src/ChineseChess.Storage/{Migrations,GameRepository,PuzzleRepository,BackupService,RestStateStore}.cs` |
+| 界面与交互 | `src/ChineseChess.App/{Views,ViewModels,Services}` |
+| 题库生成校验 | `tools/PuzzleVerifier/{Program,Generator}.cs` |
