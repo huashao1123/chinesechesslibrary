@@ -2,11 +2,11 @@ using Microsoft.Data.Sqlite;
 
 namespace ChineseChess.Storage;
 
-/// <summary>数据库迁移：只加表/加列/加索引，不删列不改类型。PRAGMA user_version 0→1→2→3→4。</summary>
+/// <summary>数据库迁移：只加表/加列/加索引，不删列不改类型。PRAGMA user_version 0→1→2→3→4→5。</summary>
 public static class Migrations
 {
     /// <summary>本程序支持的 schema 版本；库版本高于此值时拒绝启动。</summary>
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     public static void Migrate(Db db)
     {
@@ -66,6 +66,15 @@ public static class Migrations
                 CREATE INDEX IF NOT EXISTS idx_undo_game ON undo_events(game_id);
                 CREATE INDEX IF NOT EXISTS idx_attempts_puzzle ON puzzle_attempts(puzzle_id);
                 PRAGMA user_version = 4;
+                """);
+        }
+
+        if (version < 5)
+        {
+            // v5：复盘时是否用过提示。只加列，默认 0，不影响历史数据。
+            Execute(tx, connection, """
+                ALTER TABLE games ADD COLUMN hint_used INTEGER NOT NULL DEFAULT 0;
+                PRAGMA user_version = 5;
                 """);
         }
 

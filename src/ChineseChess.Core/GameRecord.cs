@@ -27,6 +27,11 @@ public sealed class GameRecord
     public bool ReviewSkipped { get; init; }
     public bool IsComplete { get; init; }
     public string? FinalFen { get; init; }
+    /// <summary>
+    /// 初始局面 FEN。为 null 时按标准初始局面（<see cref="Fen.Initial"/>）解释。
+    /// 复盘/回放重放棋谱时必须从这里开始，否则残局棋谱会重放错位。
+    /// </summary>
+    public string? InitialFen { get; init; }
     public required IReadOnlyList<MoveRecord> Moves { get; init; }
     public required IReadOnlyList<UndoEvent> UndoEvents { get; init; }
 }

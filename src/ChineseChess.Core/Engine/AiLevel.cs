@@ -39,6 +39,17 @@ public sealed record AiLevel(
     public static readonly AiLevel Master =
         new("小棋王", MaxDepth: 6, Noise: 0, BlunderRate: 0.0, MinBlunderLoss: 0, MaxBlunderLoss: 0, TimeLimitMs: 2_500);
 
+    /// <summary>
+    /// 提示 / 教学分析用：无评估噪声、无失误注入、深度较高。
+    /// <para>
+    /// 不属于四档难度，**不要放进 <see cref="All"/>**。对局档位（尤其小师弟/同班同学）会按
+    /// <see cref="BlunderRate"/> 注入失误，拿它给「提示」会把坏棋当成好棋推荐给孩子。
+    /// </para>
+    /// </summary>
+    public static readonly AiLevel Hint =
+        new("提示", MaxDepth: 5, Noise: 0, BlunderRate: 0,
+            MinBlunderLoss: 0, MaxBlunderLoss: 0, TimeLimitMs: 1_500);
+
     /// <summary>四档按从弱到强排列，供 UI 直接绑定。</summary>
     public static readonly AiLevel[] All = [Beginner, Classmate, Senior, Master];
 

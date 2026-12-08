@@ -46,6 +46,29 @@ public sealed class PuzzleSession
         AttackerSide = attackerSide;
         _mateIn = Math.Max(1, mateIn);
         _solution = solution;
+        InvalidSolution = !ValidateSolution();
+    }
+
+    /// <summary>
+    /// 题面解法在当前局面上逐手是否合法。题库损坏或被手改时可能为 true——
+    /// 此时不能照单执行（会移动空格上的棋子），直接判失败并提示跳过。
+    /// </summary>
+    public bool InvalidSolution { get; }
+
+    /// <summary>在副本棋盘上按攻守交替重放解法，逐手校验合法性。</summary>
+    private bool ValidateSolution()
+    {
+        var board = _board.Clone();
+        var side = AttackerSide;
+        foreach (var move in _solution)
+        {
+            var legal = new List<Move>(64);
+            MoveGenerator.GenerateLegalMoves(board, side, legal);
+            if (!legal.Contains(move)) return false;
+            MoveGenerator.MakeMove(board, move);
+            side = Piece.Opponent(side);
+        }
+        return true;
     }
 
     public Board Board => _board;
@@ -96,6 +119,11 @@ public sealed class PuzzleSession
     public PuzzleStepOutcome TryAttackerMove(Move move)
     {
         if (IsFinished) return Failed ? PuzzleStepOutcome.Failed : PuzzleStepOutcome.Solved;
+        if (InvalidSolution)
+        {
+            Failed = true;
+            return PuzzleStepOutcome.Failed;
+        }
         if (NextExpected is not { } expected || move != expected)
         {
             Mistakes++;

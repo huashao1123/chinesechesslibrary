@@ -15,7 +15,9 @@ public sealed class Db
 
     public Db(string? path = null)
     {
-        var fullPath = path ?? DefaultDatabasePath;
+        // 统一成绝对路径：BackupService 用 Path.GetFullPath 做「活动库/备份目录」保护，
+        // 若这里保留裸文件名，两边比较会不相等，保护形同虚设。
+        var fullPath = Path.GetFullPath(path ?? DefaultDatabasePath);
         var dir = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);   // 允许传入裸文件名
         DatabasePath = fullPath;

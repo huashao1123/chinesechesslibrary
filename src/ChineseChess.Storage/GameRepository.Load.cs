@@ -41,7 +41,7 @@ public sealed partial class GameRepository
                     r2.GetInt32(4) != 0,
                     r2.IsDBNull(5) ? 0 : r2.GetInt32(5),
                     r2.IsDBNull(6) ? 0 : r2.GetInt32(6),
-                    (Side)(ply % 2)));
+                    MoverOfPly(ply)));
             }
         }
 

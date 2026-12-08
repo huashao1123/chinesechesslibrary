@@ -11,6 +11,15 @@ public sealed partial class GameRepository
 
     public GameRepository(Db db) => _db = db;
 
+    /// <summary>
+    /// 从 ply 推导走子方。当前所有对局都从标准初始局面开始（红先），因此偶数手是红、奇数手是黑。
+    /// <para>
+    /// 不能写 <c>(Side)(ply % 2)</c>：<see cref="Side"/> 的取值是 Red=1 / Black=-1 / None=0，
+    /// 偶数手会得到 None、奇数手会得到 Red，黑方永远不出现，复盘会把 AI 的着法当成玩家的。
+    /// </para>
+    /// </summary>
+    private static Side MoverOfPly(int ply) => ply % 2 == 0 ? Side.Red : Side.Black;
+
     /// <summary>开新局：插 games 一行（单事务）。</summary>
     public void Create(GameRecord record)
     {
@@ -158,7 +167,7 @@ public sealed partial class GameRepository
                     reader2.GetInt32(4) != 0,
                     reader2.IsDBNull(6) ? 0 : reader2.GetInt32(6),
                     reader2.IsDBNull(5) ? 0 : reader2.GetInt32(5),
-                    (Side)(ply % 2)));
+                    MoverOfPly(ply)));
             }
 
         var undos = new List<UndoEvent>();
@@ -268,6 +277,19 @@ public sealed partial class GameRepository
         using var cmd = connection.CreateCommand();
         cmd.CommandText = "UPDATE games SET blunder_count = $n WHERE id = $gid;";
         cmd.Parameters.AddWithValue("$n", count);
+        cmd.Parameters.AddWithValue("$gid", gameId.ToString());
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// 记录复盘时是否用过提示。只统计、不惩罚：不参与 blunder_count 与难度自适应。
+    /// </summary>
+    public void SetHintUsed(Guid gameId, bool used)
+    {
+        using var connection = _db.Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "UPDATE games SET hint_used = $v WHERE id = $gid;";
+        cmd.Parameters.AddWithValue("$v", used ? 1 : 0);
         cmd.Parameters.AddWithValue("$gid", gameId.ToString());
         cmd.ExecuteNonQuery();
     }

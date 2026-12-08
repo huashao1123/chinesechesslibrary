@@ -77,7 +77,9 @@ public sealed class RestGuard
         }
 
         // 同进程用单调流逝；跨进程（Stopwatch 归零）用墙上时钟差值补扣。
-        var elapsed = monotonicElapsed > 0 ? monotonicElapsed : Math.Max(0, wallDelta);
+        // 取两者较大值：系统休眠时 QPC 可能不推进而墙上时钟推进，只信单调时钟会少扣休息时间
+        // （产品口径要求休眠计入休息）。回拨已在上面处理，这里 wallDelta 不会为负。
+        var elapsed = Math.Clamp(Math.Max(monotonicElapsed, wallDelta), 0, state.RemainingMs);
         var remaining = state.RemainingMs - (long)elapsed;
         if (remaining <= 0)
         {

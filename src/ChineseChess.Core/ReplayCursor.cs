@@ -4,10 +4,12 @@ namespace ChineseChess.Core;
 public sealed class ReplayCursor
 {
     private readonly IReadOnlyList<MoveRecord> _moves;
+    private readonly string _initialFen;
 
-    public ReplayCursor(IReadOnlyList<MoveRecord> moves)
+    public ReplayCursor(IReadOnlyList<MoveRecord> moves, string? initialFen = null)
     {
         _moves = moves;
+        _initialFen = initialFen ?? Fen.Initial;
         Ply = 0;
     }
 
@@ -24,12 +26,10 @@ public sealed class ReplayCursor
     public void Play() => IsPlaying = true;
     public void Pause() => IsPlaying = false;
 
-    /// <summary>从第 0 手重放到当前游标的局面。</summary>
+    /// <summary>从记录的初始局面（缺省为标准初始局面）重放到当前游标的局面。</summary>
     public Board BuildBoard()
     {
-        // GameRecord 目前不保存 initial_fen，所有棋谱均从标准初始局面开始；
-        // 将来支持自定义开局时需要把初始 FEN 一并存入棋谱并在此读取。
-        var board = Fen.Parse(Fen.Initial);
+        var board = Fen.Parse(_initialFen);
         for (var i = 0; i < Ply; i++) MoveGenerator.MakeMove(board, _moves[i].Move);
         return board;
     }

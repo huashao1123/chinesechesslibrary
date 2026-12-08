@@ -21,7 +21,8 @@ public sealed class SettingsRepository
     public string Get(string key, string fallback) => Get(key) ?? fallback;
 
     public int GetInt(string key, int fallback) =>
-        int.TryParse(Get(key), out var value) ? value : fallback;
+        int.TryParse(Get(key), System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : fallback;
 
     public bool GetBool(string key, bool fallback) =>
         bool.TryParse(Get(key), out var value) ? value : fallback;
@@ -39,6 +40,8 @@ public sealed class SettingsRepository
         cmd.ExecuteNonQuery();
     }
 
-    public void SetInt(string key, int value) => Set(key, value.ToString());
-    public void SetBool(string key, bool value) => Set(key, value.ToString());
+    public void SetInt(string key, int value) =>
+        Set(key, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    public void SetBool(string key, bool value) =>
+        Set(key, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }
