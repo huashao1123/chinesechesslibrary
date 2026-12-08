@@ -10,7 +10,7 @@ ChineseChess.slnx            # 4 个项目（.slnx 新格式，不是 .sln）
 src/ChineseChess.Core        # 规则引擎 + AI + 领域类型，**零 NuGet 包引用**
 src/ChineseChess.Storage     # SQLite 持久化（Microsoft.Data.Sqlite 10.0.15），依赖 Core
 src/ChineseChess.App         # Avalonia UI（Avalonia.Desktop/Themes.Fluent/Fonts.Inter + TKCode.Arc + CommunityToolkit.Mvvm）
-tests/ChineseChess.Core.Tests# MSTest 4.2.3，141 个测试；同时引用 Core/Storage/App
+tests/ChineseChess.Core.Tests# MSTest 4.2.3，测试全绿；同时引用 Core/Storage/App
 tools/PuzzleVerifier         # 杀法题库生成/校验 CLI，**不在 slnx 内**，需单独 run
 content/  puzzles/           # JSON 资源，由 App 以 AvaloniaResource 链入
 docs/                        # 产品方案、UI 规格、Core 契约、测试矩阵、技术验证报告；archive/ 为作废旧稿
@@ -24,7 +24,7 @@ docs/                        # 产品方案、UI 规格、Core 契约、测试�
 
 ```powershell
 dotnet build ChineseChess.slnx -c Release      # 约 27 s（首次还原后）
-dotnet test  ChineseChess.slnx -c Release      # 141 个测试，约 18 s
+dotnet test  ChineseChess.slnx -c Release      # 测试全绿（约 18 s）
 dotnet run --project src/ChineseChess.App -c Release                       # 启动窗口（单实例）
 dotnet run --project tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release -- --generate puzzles/builtin.json
 ```
@@ -42,6 +42,9 @@ dotnet run --project tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release -- --
 - 走子用 `MakeMove/UnmakeMove` 原地回退，**不克隆棋盘**——这是 perft 性能的前提，别为了“代码干净”改成克隆。
 - 困毙与将死在中国象棋里都判负，搜索里 `moves.Count == 0` 一律按输处理。测试断言“请将死”会失败。
 - 强制休息：累计 10 局或 45 分钟 → 休息 10 分钟。
+- 从数据库加载棋谱时，`MoveRecord.Mover` 必须用 `ply % 2 == 0 ? Side.Red : Side.Black` 推导（当前所有对局红先）。
+  **绝不能写 `(Side)(ply % 2)`**：`Side` 是 Red=1/Black=-1/None=0，偶数手会变成 None、黑方永不出现，
+  复盘会把 AI 的着法当成玩家的、执黑玩家关键点恒为 0。
 
 ## 4. 已知坑（踩过的，别重踩）
 

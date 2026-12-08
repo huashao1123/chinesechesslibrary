@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <!-- 依赖锁定：每个项目生成 packages.lock.json，CI 用 locked-mode 还原，保证可复现。 -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <Deterministic>true</Deterministic>
+    <!-- 开启内置 .NET 分析器；CI 里配合 -warnaserror 作为质量门。 -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <!-- NU1507：本机 NuGet 配置有 nuget.org + 私有源两个源，中央包管理会提示用源映射。
+         不强制单源（会破坏别人的私有源环境），但也不让它把 -warnaserror 的构建拦下来。 -->
+    <WarningsNotAsErrors>NU1507</WarningsNotAsErrors>
+    <!-- 本机 NuGet 配了两个源，NU1507 只是「建议配置源映射」的环境提示，与代码质量无关，静默掉。 -->
+    <NoWarn>$(NoWarn);NU1507</NoWarn>
+  </PropertyGroup>
+</Project>

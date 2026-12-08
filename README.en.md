@@ -9,14 +9,14 @@ Stack: .NET 10 + Avalonia 12.2.1 + TKCode.Arc 1.3.2 + SQLite.
 
 ## 1. Current status
 
-**M1–M3 are largely implemented.** All 4 projects build and all 141 tests pass. The core loop (play → review → mandatory rest) works end to end.
+**M1–M3 are largely implemented.** All 4 projects build and the test suite is green. The core loop (play → review → mandatory rest) works end to end.
 
 | Module | Status |
 |---|---|
 | Rules engine (move generation, end-of-game, FEN, Zobrist, repetition) | ✅ Done; perft 1–5 matches exactly |
 | AI engine (4 difficulty levels, alpha-beta, human-blunder injection, mate solver) | ✅ Done |
 | Game flow (click resolution, undo with reason, resume unfinished game, per-move persistence) | ✅ Done |
-| SQLite persistence (migrations v1→v3, auto backup, export) | ✅ Done |
+| SQLite persistence (migrations v1→v5, auto backup, export) | ✅ Done |
 | Avalonia UI (7 screens S1–S7 + tray icon + theme switching) | ✅ Done |
 | Review analysis (key-point selection, suggested move, categorized copy) | ✅ Done |
 | Mate puzzles (28 mate-in-1 puzzles, star rating, tiered hints) | ✅ Done |
@@ -40,7 +40,7 @@ Stack: .NET 10 + Avalonia 12.2.1 + TKCode.Arc 1.3.2 + SQLite.
 # build the whole solution (~27 s)
 dotnet build ChineseChess.slnx -c Release
 
-# run tests (141 tests, ~18 s)
+# run tests (green suite, ~18 s)
 dotnet test ChineseChess.slnx -c Release
 
 # launch the client (single instance; a second launch raises the existing window)
