@@ -37,7 +37,7 @@ public sealed partial class RestViewModel : ViewModelBase
         {
             var records = games.ListGames(0, 5);
             RecentGames = records.Select(r => new RestGameItem(r.Id,
-                $"{r.StartedAtUtc.ToLocalTime():MM月dd日 HH:mm} · {(r.Result == 1 ? "赢" : r.Result == 2 ? "输" : "和")} · {r.AiLevelName} · {r.MoveCount} 手")).ToArray();
+                $"{r.StartedAtUtc.ToLocalTime():MM月dd日 HH:mm} · {ResultLabel(r.Result)} · {r.AiLevelName} · {r.MoveCount} 手")).ToArray();
             Message = records.Count == 0 ? _content.Get("rest_empty")
                 : records[0].Result == 2 ? _content.Get("rest_lost")
                 : _content.Get("rest_msg");
@@ -75,6 +75,15 @@ public sealed partial class RestViewModel : ViewModelBase
         _timer.Start();
         ShowCountdown(guard.Tick());
     }
+
+    /// <summary>对局结果文案。result=0 是进行中/被放弃的对局，不能显示成「和」。</summary>
+    internal static string ResultLabel(int result) => result switch
+    {
+        1 => "赢",
+        2 => "输",
+        3 => "和",
+        _ => "没下完"
+    };
 
     /// <summary>点开最近棋谱：进入只读回放；回放页的返回会回到休息页，不绕过硬锁。</summary>
     [RelayCommand]

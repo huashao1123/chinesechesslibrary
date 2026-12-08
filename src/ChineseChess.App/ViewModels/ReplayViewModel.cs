@@ -60,9 +60,9 @@ public sealed partial class ReplayViewModel : ViewModelBase
         _main = main;
         _fromRest = fromRest;
         _moves = record.Moves;
-        _cursor = new ReplayCursor(record.Moves);
+        _cursor = new ReplayCursor(record.Moves, record.InitialFen);
         MaxPly = record.Moves.Count;
-        MoveLines = BuildMoveLines(record.Moves);
+        MoveLines = BuildMoveLines(record.Moves, record.InitialFen);
 
         OpponentName = record.AiLevelName;
         ResultText = record.Result switch
@@ -82,9 +82,9 @@ public sealed partial class ReplayViewModel : ViewModelBase
     }
 
     /// <summary>着法列表文案：第 n 手 · 执方 · 棋子 · 吃子 · 将军。逐手重放一遍取走子方棋子名。</summary>
-    private static IReadOnlyList<MoveLine> BuildMoveLines(IReadOnlyList<MoveRecord> moves)
+    private static IReadOnlyList<MoveLine> BuildMoveLines(IReadOnlyList<MoveRecord> moves, string? initialFen)
     {
-        var board = Fen.Parse(Fen.Initial);
+        var board = Fen.Parse(initialFen ?? Fen.Initial);
         var lines = new MoveLine[moves.Count];
         for (var i = 0; i < moves.Count; i++)
         {

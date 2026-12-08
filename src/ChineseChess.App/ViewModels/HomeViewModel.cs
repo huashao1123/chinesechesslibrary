@@ -1,7 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ChineseChess.App.Services;
-using ChineseChess.Core.Engine;
 using ChineseChess.Storage;
 
 namespace ChineseChess.App.ViewModels;
@@ -32,7 +31,6 @@ public sealed partial class HomeViewModel : ViewModelBase
 
     partial void OnNoticeChanged(string value) => OnPropertyChanged(nameof(HasNotice));
 
-    public IReadOnlyList<string> LevelNames => AiLevel.All.Select(l => l.Name).ToArray();
     /// <summary>版本标签：从程序集读，HomeView 右上角显示，不再写死 v1.0。</summary>
     public string VersionText => "v" + (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(2) ?? "0.0");
 

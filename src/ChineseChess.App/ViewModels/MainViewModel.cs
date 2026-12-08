@@ -115,37 +115,63 @@ public sealed partial class MainViewModel : ObservableObject
         SetCurrent(new RestViewModel(this, _restGuard, _games, _settings, _content));
     }
 
-    /// <summary>开始新局：仅 Idle 可以（硬锁）。</summary>
-    public void StartNewGame(int levelIndex, Side? playerSide = null)
+    /// <summary>
+    /// 开始新局：仅 Idle 可以（硬锁）。
+    /// <para>落库失败时回滚状态机并给出提示，不能把界面卡在「已进入 Playing 但没有对局」的状态。</para>
+    /// </summary>
+    public bool StartNewGame(int levelIndex, Side? playerSide = null)
     {
-        if (!App.DbAvailable || !Machine.CanStartNewGame) return;
+        if (!App.DbAvailable || !Machine.CanStartNewGame) return false;
         _currentGamePlayedSeconds = 0;
         Machine.TransitionTo(AppState.Playing);
         State = Machine.Current;
 
         var side = playerSide ?? ParseSide(_settings.Get("player_side", "red"));
         var session = GameSession.StartNew(Guid.NewGuid(), AiLevel.FromIndex(levelIndex), side, DateTime.UtcNow);
-        _games.Create(session.ToGameRecord(AiLevel.FromIndex(levelIndex).Name));
+        try
+        {
+            _games.Create(session.ToGameRecord(AiLevel.FromIndex(levelIndex).Name));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "开新局落库失败");
+            Machine.TryExitGame();
+            ShowHome(_content.Get("db_write_fail"));
+            return false;
+        }
 
-        SetCurrent(new GameViewModel(this, session, _engine, _games, _settings, _content, _sound));
+        SetCurrent(new GameViewModel(this, session, _engine, _games, _content, _sound));
+        return true;
     }
 
-    /// <summary>从 S1 恢复未完成对局。</summary>
+    /// <summary>从 S1 恢复未完成对局。读库/重放失败时回首页并提示，不留半个对局。</summary>
     public void ResumeGame()
     {
         if (!App.DbAvailable || !Machine.CanStartNewGame) return;
-        var record = _games.ResumeUnfinished();
-        if (record is null) return;
+
+        GameRecord? record;
+        GameSession session;
+        try
+        {
+            record = _games.ResumeUnfinished();
+            if (record is null) return;
+            session = GameSession.StartNew(record.Id, AiLevel.FromIndex(record.AiLevelIndex), record.PlayerSide, record.StartedAtUtc);
+            foreach (var move in record.Moves)
+                session.ApplyMove(move.Move, move.EvalBeforeCp, move.EvalAfterCp);
+            // ResumeUnfinished 已加载 undo_events；必须恢复已用次数，否则 3 次硬限制被绕过。
+            session.RestoreUndoHistory(record.UndoEvents);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "续局读取/重放失败");
+            ShowHome(_content.Get("db_error"));
+            return;
+        }
 
         _currentGamePlayedSeconds = 0;
         Machine.TransitionTo(AppState.Playing);
         State = Machine.Current;
-        var session = GameSession.StartNew(record.Id, AiLevel.FromIndex(record.AiLevelIndex), record.PlayerSide, record.StartedAtUtc);
-        foreach (var move in record.Moves)
-            session.ApplyMove(move.Move, move.EvalBeforeCp, move.EvalAfterCp);
-        // ResumeUnfinished 已加载 undo_events；必须恢复已用次数，否则 3 次硬限制被绕过。
-        session.RestoreUndoHistory(record.UndoEvents);
-        SetCurrent(new GameViewModel(this, session, _engine, _games, _settings, _content, _sound));
+        SetCurrent(new GameViewModel(this, session, _engine, _games, _content, _sound));
     }
 
     private const int RestAfterGames = 10;
@@ -169,14 +195,27 @@ public sealed partial class MainViewModel : ObservableObject
     /// 终局：只落库，不立刻跳页——让对局页先显示胜负结算遮罩。
     /// 状态机保持在 Playing；用户点「看复盘」时才由 <see cref="ShowReview"/> 转到 Reviewing。
     /// </summary>
-    public GameRecord FinishGame(GameSession session)
+    public GameRecord FinishGame(GameSession session, out bool saved)
     {
         if (Machine.Current != AppState.Playing)
+        {
+            saved = false;
             return session.ToGameRecord(session.Level.Name);
+        }
 
         LockGameplaySeconds();
         var record = session.ToGameRecord(session.Level.Name);
-        _games.Finish(record);
+        try
+        {
+            _games.Finish(record);
+            saved = true;
+        }
+        catch (Exception ex)
+        {
+            // 落库失败也要让结算面板正常显示，只是告诉用户这一局没存下来。
+            AppLog.Error(ex, "终局落库失败");
+            saved = false;
+        }
         return record;
     }
 

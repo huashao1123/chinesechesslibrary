@@ -83,5 +83,6 @@
   "db_error": "棋谱打不开了",
   "retry": "重试",
   "ai_slow": "他想了很久…",
-  "db_write_fail": "这盘暂时存不下来"
+  "db_write_fail": "这盘暂时存不下来",
+  "review_hint_done": "已给到答案"
 }

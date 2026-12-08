@@ -20,6 +20,11 @@ public sealed partial class MyGamesViewModel : ViewModelBase
     [ObservableProperty] private IReadOnlyList<GameLine> _gameLines = [];
     [ObservableProperty] private string _summary = "";
     [ObservableProperty] private string _hint = "";
+    /// <summary>绑定 IsVisible 必须是 bool，不能把 int（字符串长度）直接绑上去。</summary>
+    public bool HasSummary => !string.IsNullOrEmpty(Summary);
+    public bool HasHint => !string.IsNullOrEmpty(Hint);
+    partial void OnSummaryChanged(string value) => OnPropertyChanged(nameof(HasSummary));
+    partial void OnHintChanged(string value) => OnPropertyChanged(nameof(HasHint));
     [ObservableProperty] private string _errorText = "";
     [ObservableProperty] private bool _hasError;
     /// <summary>筛选档位：0=全部 1=赢 2=输 3=和。</summary>

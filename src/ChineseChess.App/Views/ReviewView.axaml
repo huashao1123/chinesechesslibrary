@@ -10,7 +10,7 @@
                 HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel Spacing="12">
                 <TextBlock Text="{Binding Title}" FontSize="24" />
-                <TextBlock Text="正在看这盘棋…" IsVisible="{Binding IsAnalyzing}" />
+                <TextBlock Text="{Binding AnalysisProgress}" IsVisible="{Binding IsAnalyzing}" />
 
                 <!-- 第一屏：看哪里 -->
                 <StackPanel IsVisible="{Binding IsScreen1}" Spacing="8">
@@ -52,8 +52,9 @@
                                      CellClicked="{Binding OnCellClicked}" />
                     <StackPanel Grid.Column="1" Spacing="8" Margin="16,0,0,0">
                         <TextBlock Text="{Binding RetryHint}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding RetryCount, StringFormat='已经试了 {0} 次'}" />
-                        <Button Content="给点提示" Command="{Binding GiveHintCommand}" />
+                        <TextBlock Text="{Binding RetryCountText}" />
+                        <Button Content="{Binding HintButtonText}" Command="{Binding GiveHintCommand}"
+                                IsEnabled="{Binding CanGiveHint}" />
                         <Button Content="跳过这个" Command="{Binding SkipPointCommand}" />
                     </StackPanel>
                 </Grid>

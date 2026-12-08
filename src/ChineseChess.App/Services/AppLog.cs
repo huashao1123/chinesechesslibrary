@@ -56,15 +56,12 @@ public static class AppLog
         var info = new FileInfo(path);
         if (!info.Exists || info.Length < MaxBytes) return;
 
+        // app.1.log → app.2.log（最旧的 app.2.log 直接覆盖丢弃），再把当前 app.log 挪到 app.1.log。
         for (var i = KeepFiles - 1; i >= 1; i--)
         {
             var src = Path.Combine(Path.GetDirectoryName(path)!, $"app.{i}.log");
             var dst = Path.Combine(Path.GetDirectoryName(path)!, $"app.{i + 1}.log");
-            if (File.Exists(src))
-            {
-                if (i + 1 > KeepFiles) File.Delete(src);
-                else File.Move(src, dst, overwrite: true);
-            }
+            if (File.Exists(src)) File.Move(src, dst, overwrite: true);
         }
         File.Move(path, Path.Combine(Path.GetDirectoryName(path)!, "app.1.log"), overwrite: true);
     }

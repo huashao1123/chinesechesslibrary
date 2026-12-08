@@ -382,4 +382,15 @@ public sealed class AppStateMachine
 
 **一条纪律**：`Core` 里的类型一旦被 `App` 引用，改签名就要两边改。所以上述类型**等 M1 真正接线时按开发计划定稿**；定稿后须同步本契约与 App 两侧。
 
+### 复盘分析口径（已定稿）
+
+`ReviewAnalyzer.Analyze(GameRecord, AnalysisOptions, CancellationToken, Action<int,int>?)`：
+
+- **逐手精确搜索**，不再使用落库的静态评估分差。对玩家的每一手，在走子前局面用固定深度、全窗口搜索求「最佳着法分」，再单独搜索「实际着法分」，二者之差（走子方视角，单位厘兵）即决策损失。
+- `AnalysisOptions(Seed = 20261203, Depth = 4, BlunderThresholdCp = 200)`：损失 **≥ 200 厘兵**才记为失误。
+- 最多取 3 个关键点（相邻 3 手合并、输局强制含崩盘手）。
+- 错误分类优先级：`MissMate`（漏杀：最佳着法走完对方无合法着法，**将死与困毙都算**）→ `HangPiece`（送子：走后该子被对方白吃）→ `MissCapture`（漏吃：最佳着法净得 ≥ 阈值）→ `Generic`。
+- 棋谱含非法着法时跳过该手，不让整盘复盘失败；只有唯一合法着法时损失记 0。
+- `GameRecord.InitialFen`：复盘与回放重放的起点；为 null 时按标准初始局面。
+
 **结果映射约定**（定稿时遵守）：`GameResult` 按颜色（`RedWin/BlackWin/Draw`），`games.result` 按玩家（1 胜 / 2 负 / 3 和）；玩家执黑时反转，由 `GameResultMapper.ToPlayerResult(status, playerSide)` 转换。

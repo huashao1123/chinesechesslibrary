@@ -40,8 +40,18 @@ public sealed partial class ReviewViewModel : ViewModelBase
     [ObservableProperty] private string _tipNext = "";
     [ObservableProperty] private string _retryHint = "";
     [ObservableProperty] private int _retryCount;
+    /// <summary>第三屏提示级别：0=未提示，1=威胁格，2=建议着法区域，3=演示正确着法。</summary>
+    [ObservableProperty] private int _hintLevel;
+    /// <summary>本题是否用过提示（只统计，不惩罚、不影响失误数）。</summary>
+    public bool UsedHint => _usedHint;
+    private bool _usedHint;
+    /// <summary>本关键点是否已经走对或被演示完成。</summary>
+    private bool _retryDone;
+    private bool _hintRecorded;
     [ObservableProperty] private BoardRenderState _board = new();
     [ObservableProperty] private bool _isAnalyzing = true;
+    /// <summary>分析进度文案，例如「正在分析第 2/3 个关键点…」。</summary>
+    [ObservableProperty] private string _analysisProgress = "正在看这盘棋…";
     /// <summary>第一屏当前选中的失误点下标，决定「看看为什么」显示哪一手。</summary>
     [ObservableProperty] private int _selectedPointIndex;
 
@@ -56,6 +66,28 @@ public sealed partial class ReviewViewModel : ViewModelBase
     public bool IsScreen1 => Screen == 1;
     public bool IsScreen2 => Screen == 2;
     public bool IsScreen3 => Screen == 3;
+
+    /// <summary>提示按钮文案：未给完时「给点提示」，给完/走对后显示「已给到答案」。</summary>
+    public string HintButtonText => _retryDone || HintLevel >= 3
+        ? _content.Get("review_hint_done")
+        : _content.Get("review_hint");
+
+    /// <summary>提示按钮可用性：走对、演示完成或已给到第三级后禁用。</summary>
+    public bool CanGiveHint => !_retryDone && HintLevel < 3 && !IsAnalyzing;
+
+    partial void OnHintLevelChanged(int value)
+    {
+        OnPropertyChanged(nameof(HintButtonText));
+        OnPropertyChanged(nameof(CanGiveHint));
+        OnPropertyChanged(nameof(RetryCountText));
+    }
+
+    /// <summary>「已经试了 n 次」的文案；到达第 3 级（已给答案）后不再提示次数。</summary>
+    public string RetryCountText => _retryDone && HintLevel >= 3
+        ? "已给到答案"
+        : $"已经试了 {RetryCount} 次";
+
+    partial void OnRetryCountChanged(int value) => OnPropertyChanged(nameof(RetryCountText));
 
     public ReviewViewModel(MainViewModel main, GameRecord record, GameRepository games, ContentProvider content)
     {
@@ -81,7 +113,11 @@ public sealed partial class ReviewViewModel : ViewModelBase
         try
         {
             report = await Task.Run(() =>
-                new ReviewAnalyzer().Analyze(record, new AnalysisOptions(), _analysisCts.Token));
+                new ReviewAnalyzer().Analyze(record, new AnalysisOptions(), _analysisCts.Token,
+                    (done, total) => Dispatcher.UIThread.Post(() =>
+                    {
+                        if (!_disposed) AnalysisProgress = $"正在逐手分析 {done}/{total} 手…";
+                    })));
         }
         catch (OperationCanceledException) { return; }
         catch (Exception)
@@ -147,12 +183,39 @@ public sealed partial class ReviewViewModel : ViewModelBase
 
     private sealed record ReviewTemplate(string? Title, string? Body, string? Tip);
 
-    private static string HintFor(int count) => count switch
+    /// <summary>第三屏分级提示：优先取模板里的 hints（按失误类型 + ply 轮换），缺失时回退通用文案。</summary>
+    private string HintFor(int level)
     {
-        <= 1 => "再想想，他有个子正盯着你。",
-        2 => "看这几格，他的子能打到。",
-        _ => "没关系，记住这个走法。"
-    };
+        var key = _report.Points.Count == 0 ? null : _report.Points[
+            Math.Clamp(_retryPoint, 0, _report.Points.Count - 1)].ErrorType switch
+        {
+            ErrorType.HangPiece => "hang_piece",
+            ErrorType.MissMate => "miss_mate",
+            ErrorType.MissCapture => "miss_capture",
+            _ => "generic"
+        };
+
+        if (key is not null && _content.Templates.TryGetValue(key, out var group)
+            && group.ValueKind == JsonValueKind.Array)
+        {
+            var count = group.GetArrayLength();
+            if (count > 0)
+            {
+                var item = group.EnumerateArray().ElementAt(_retryPoint % count);
+                if (item.ValueKind == JsonValueKind.Object
+                    && item.TryGetProperty("hints", out var hints)
+                    && hints.ValueKind == JsonValueKind.Array
+                    && hints.GetArrayLength() >= level)
+                {
+                    var text = hints[level - 1];
+                    if (text.ValueKind == JsonValueKind.String) return text.GetString()!;
+                }
+            }
+        }
+
+        // 模板缺失或格式不对：回退到通用三级文案（review_tip1/2/3）。
+        return _content.Get(level switch { 1 => "review_tip1", 2 => "review_tip2", _ => "review_tip3" });
+    }
 
     private void ShowPoint(int idx)
     {
@@ -170,18 +233,35 @@ public sealed partial class ReviewViewModel : ViewModelBase
         _retrySelected = -1;
         _retryLegalTargets = [];
         RetryCount = 0;
+        HintLevel = 0;
+        _retryDone = false;
         RetryHint = "换你走，试试看";
-        RefreshRetryBoard(interactive: false, null);
+        // 第二屏只展示实战着法，不提前泄露威胁格与建议着法；它们由第三屏按提示级别逐步揭示。
+        RefreshRetryBoard(interactive: false, null, revealHints: false);
     }
 
-    /// <summary>重建第三屏棋盘状态。BoardRenderState 无通知机制，必须整体替换 Board 触发绑定。</summary>
-    private void RefreshRetryBoard(bool interactive, Move? lastMove, int selected = -1, int[]? targets = null)
+    /// <summary>
+    /// 重建第三屏棋盘状态。BoardRenderState 无通知机制，必须整体替换 Board 触发绑定。
+    /// <para>
+    /// <paramref name="revealHints"/> 为 false 时只画棋子与实战着法；
+    /// 为 true 时按 <see cref="HintLevel"/> 揭示威胁格（1 级）与建议着法（2 级起）。
+    /// </para>
+    /// </summary>
+    private void RefreshRetryBoard(bool interactive, Move? lastMove, int selected = -1, int[]? targets = null,
+        bool revealHints = true)
     {
         var cells = new sbyte[global::ChineseChess.Core.Board.Size];
         for (var i = 0; i < cells.Length; i++) cells[i] = _retryBoard[i];
 
         KeyPoint? p = _retryPoint >= 0 && _retryPoint < _report.Points.Count
             ? _report.Points[_retryPoint] : null;
+
+        var threats = revealHints && HintLevel >= 1
+            ? p?.ThreatSquares.ToArray() ?? []
+            : [];
+        var suggested = revealHints && HintLevel >= 2
+            ? p?.SuggestedSquares.ToArray() ?? []
+            : [];
 
         Board = new BoardRenderState
         {
@@ -190,8 +270,8 @@ public sealed partial class ReviewViewModel : ViewModelBase
             LastMove = lastMove,
             Selected = selected,
             LegalTargets = targets ?? [],
-            ThreatSquares = p?.ThreatSquares.ToArray() ?? [],
-            SuggestedSquares = p?.SuggestedSquares.ToArray() ?? []
+            ThreatSquares = threats,
+            SuggestedSquares = suggested
         };
     }
 
@@ -228,15 +308,57 @@ public sealed partial class ReviewViewModel : ViewModelBase
         _resetTimer.Stop();
         Screen = 3;
         RetryCount = 0;
+        HintLevel = 0;
+        _retryDone = false;
         RetryHint = "换你走，试试看";
         ResetRetryBoard();   // 每次进入第三屏都从关键点的起始局面开始
+        OnPropertyChanged(nameof(HintButtonText));
     }
 
+    /// <summary>
+    /// 第三屏「给点提示」：逐级揭示 → 1 级威胁格、2 级建议着法、3 级直接演示正确着法。
+    /// 与「走错」共用同一个 <see cref="HintLevel"/>，避免靠乱走刷提示。
+    /// </summary>
     [RelayCommand]
     private void GiveHint()
     {
-        RetryCount++;
-        RetryHint = HintFor(RetryCount);
+        if (!CanGiveHint || _report.Points.Count == 0) return;
+
+        MarkHintUsed();
+        AdvanceHint();
+        RetryHint = HintFor(HintLevel);
+    }
+
+    /// <summary>提示级别 +1，并刷新棋盘高亮；升到 3 级时直接演示正确着法。</summary>
+    private void AdvanceHint()
+    {
+        var point = _report.Points[Math.Clamp(_retryPoint, 0, _report.Points.Count - 1)];
+        HintLevel = Math.Min(HintLevel + 1, 3);
+
+        if (HintLevel >= 3)
+        {
+            // 3 级：演示正确着法并停在结果局面，本关键点视为「已给出答案」。
+            _resetTimer.Stop();
+            _retryBoard = Fen.Parse(point.BeforeFen);
+            _retrySelected = -1;
+            _retryLegalTargets = [];
+            MoveGenerator.MakeMove(_retryBoard, point.BestMove);
+            _retryDone = true;
+            RefreshRetryBoard(interactive: false, point.BestMove, revealHints: true);
+            return;
+        }
+
+        RefreshRetryBoard(interactive: true, null, revealHints: true);
+    }
+
+    /// <summary>首次使用提示时落库（只统计，不惩罚）。</summary>
+    private void MarkHintUsed()
+    {
+        _usedHint = true;
+        if (_hintRecorded) return;
+        _hintRecorded = true;
+        try { _games.SetHintUsed(_gameId, true); }
+        catch (Exception ex) { AppLog.Error(ex, "记录提示使用失败"); }
     }
 
     /// <summary>
@@ -245,7 +367,7 @@ public sealed partial class ReviewViewModel : ViewModelBase
     /// </summary>
     public void OnCellClicked(int index)
     {
-        if (Screen != 3 || IsAnalyzing || !Board.IsInteractive || _report.Points.Count == 0) return;
+        if (Screen != 3 || IsAnalyzing || _retryDone || !Board.IsInteractive || _report.Points.Count == 0) return;
         var point = _report.Points[Math.Clamp(_retryPoint, 0, _report.Points.Count - 1)];
 
         // 上一步走错后棋盘还停在那手棋上：先摆回起始局面，再把这次点击当作全新操作。
@@ -285,15 +407,27 @@ public sealed partial class ReviewViewModel : ViewModelBase
         // 会把「重走一遍错棋」判成「对了」。
         if (move == point.BestMove)
         {
+            _retryDone = true;
             RefreshRetryBoard(interactive: false, move);   // 走对了：棋盘停在这一手上
-            RetryHint = "对了！就是这个位置。下次记住这个思路。";
+            RetryHint = _content.Get("review_correct");
+            OnPropertyChanged(nameof(HintButtonText));
+            OnPropertyChanged(nameof(CanGiveHint));
+            OnPropertyChanged(nameof(RetryCountText));
         }
         else
         {
+            // 走错也推进提示级别（与点提示共用），第 3 次走错自动演示正确着法。
             RetryCount++;
-            RetryHint = "这样走不行，再试试。";
-            RefreshRetryBoard(interactive: false, move);   // 先把这手错棋画出来，稍后自动摆回
-            _resetTimer.Start();
+            AdvanceHint();
+            RetryHint = HintLevel >= 3
+                ? HintFor(HintLevel)
+                : $"这样走不行，再试试。{HintFor(HintLevel)}";
+
+            if (HintLevel < 3)
+            {
+                RefreshRetryBoard(interactive: false, move);   // 先把这手错棋画出来，稍后自动摆回
+                _resetTimer.Start();
+            }
         }
     }
 

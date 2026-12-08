@@ -69,9 +69,10 @@ public sealed class SoundService
                 var wav = LoadResource(resourceUri);
                 if (wav is not null)
                 {
-                    // SND_MEMORY(0x4) | SND_NODEFAULT(0x2) | SND_ASYNC(0x1)：从内存字节播放、不回退默认音，
-                    // 且异步播放——同步模式会阻塞到语音播完，连续几次提示音会在闸门里排队串行播。
-                    PlaySoundMemory(wav, IntPtr.Zero, 0x4 | 0x2 | 0x1);
+                    // SND_MEMORY(0x4) | SND_NODEFAULT(0x2)：从内存字节同步播放、不回退默认音。
+                    // 绝不能用 SND_ASYNC：它立即返回，而托管 byte[] 没有固定，播放期间可能被 GC 移动/回收，
+                    // 导致语音中断或访问已释放内存。本方法跑在线程池，且 Gate 串行化，同步播放不会卡 UI。
+                    PlaySoundMemory(wav, IntPtr.Zero, 0x4 | 0x2);
                     return;
                 }
             }
@@ -109,7 +110,7 @@ public sealed class SoundService
     {
         try
         {
-            var stream = Avalonia.Platform.AssetLoader.Open(new Uri(uri));
+            using var stream = Avalonia.Platform.AssetLoader.Open(new Uri(uri));
             using var ms = new MemoryStream();
             stream.CopyTo(ms);
             return ms.ToArray();

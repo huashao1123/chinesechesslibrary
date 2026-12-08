@@ -11,7 +11,7 @@
                         Command="{Binding BackCommand}" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="4">
                 <TextBlock Text="我的棋谱" Classes="pageTitle" />
-                <TextBlock Text="{Binding Summary}" Classes="muted" IsVisible="{Binding Summary.Length}" />
+                <TextBlock Text="{Binding Summary}" Classes="muted" IsVisible="{Binding HasSummary}" />
             </StackPanel>
         </Grid>
 
@@ -44,7 +44,7 @@
                 </ScrollViewer>
 
                 <!-- 空态 / 异常态：与列表同格，二者互斥 -->
-                <TextBlock Text="{Binding Hint}" Classes="muted" IsVisible="{Binding Hint.Length}"
+                <TextBlock Text="{Binding Hint}" Classes="muted" IsVisible="{Binding HasHint}"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding ErrorText}" Classes="hint" IsVisible="{Binding HasError}"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />

@@ -41,7 +41,7 @@ public sealed partial class PuzzleSolveViewModel : ViewModelBase
         _sound = sound;
         _mateIn = puzzle.MateIn;
         _session = CreateSession(puzzle.Fen, puzzle.SideToMove, puzzle.MateIn, puzzle.Solution);
-        Status = $"{_mateIn} 步之内将死";
+        Status = _session.InvalidSolution ? "这道题数据有问题，先跳过吧" : $"{_mateIn} 步之内将死";
         try { RefreshNextLevel(); }   // 按钮文案一开始就正确，不能等通关才更新
         catch (Exception ex) { AppLog.Error(ex, "下一关信息读取失败"); }
         Refresh();

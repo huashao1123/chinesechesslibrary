@@ -16,7 +16,6 @@ public sealed partial class GameViewModel : ViewModelBase
     private readonly GameSession _session;
     private readonly EngineService _engine;
     private readonly GameRepository _games;
-    private readonly SettingsRepository _settings;
     private readonly ContentProvider _content;
     private readonly SoundService _sound;
     private CancellationTokenSource? _aiCts;
@@ -52,13 +51,12 @@ public sealed partial class GameViewModel : ViewModelBase
     private readonly DispatcherTimer _clock;
 
     public GameViewModel(MainViewModel main, GameSession session, EngineService engine,
-        GameRepository games, SettingsRepository settings, ContentProvider content, SoundService sound)
+        GameRepository games, ContentProvider content, SoundService sound)
     {
         _main = main;
         _session = session;
         _engine = engine;
         _games = games;
-        _settings = settings;
         _content = content;
         _sound = sound;
         OpponentName = session.Level.Name;
@@ -292,7 +290,7 @@ public sealed partial class GameViewModel : ViewModelBase
         _sound.Play(_session.Status.Result == GameResult.Draw ? SoundService.Cue.Move :
             (_session.Status.Result == GameResult.RedWin) == (_session.PlayerSide == Side.Red) ? SoundService.Cue.Win : SoundService.Cue.Lose);
 
-        var record = _main.FinishGame(_session);
+        var record = _main.FinishGame(_session, out var saved);
         _finishedGameId = record.Id;
         ShowResult = true;
         ResultIsWin = _session.Status.Result != GameResult.Draw &&
@@ -307,7 +305,9 @@ public sealed partial class GameViewModel : ViewModelBase
             GameEndReason.SixtyMoves => "太久没吃子",
             _ => "这盘结束了"
         };
-        SaveStatus = $"已保存 · 第 {_session.MoveCount} 手";
+        SaveStatus = saved
+            ? $"已保存 · 第 {_session.MoveCount} 手"
+            : _content.Get("db_write_fail");
         _clock.Stop();
     }
 
@@ -345,7 +345,9 @@ public sealed partial class GameViewModel : ViewModelBase
         try
         {
             var snapshot = _session.Board.Clone();
-            var result = await _engine.FindBestMoveAsync(snapshot, _session.SideToMove, _session.Level, cts.Token);
+            // 提示必须用无噪声、无失误注入的分析档：对局档位（小师弟 60% / 同班同学 35%）
+            // 会按设计走出坏棋，拿来当「好走法」推荐会直接教坏孩子。
+            var result = await _engine.FindBestMoveAsync(snapshot, _session.SideToMove, AiLevel.Hint, cts.Token);
             if (!_disposed && !cts.IsCancellationRequested && _session.MoveCount == moveCountAtRequest && result.BestMove != default)
             {
                 var legal = new List<Move>(64);
@@ -455,8 +457,12 @@ public sealed partial class GameViewModel : ViewModelBase
         if (_session.MoveCount >= 10) { _session.Resign(); Finish(); }
         else
         {
-            // 短局（<10 手）退出：也要把这一局记进休息累计（1 局 + 实际在线时长），
-            // 否则反复「开 9 手就退出」可以永远绕过 10 局 / 45 分钟的休息提醒。
+            // 短局（<10 手）按产品口径「不算一局」：删掉落库记录，否则首页的 ResumeUnfinished
+            // 会把它当成未完成对局永久捡回来，孩子再也开不了新局。删除失败也不能挡住退出。
+            try { _games.Delete(_session.Id); }
+            catch (Exception ex) { AppLog.Error(ex, "删除未成局记录失败"); }
+
+            // 但仍要计入休息累计（1 局 + 实际在线时长），否则反复「开 9 手就退出」可以绕过休息提醒。
             if (!_main.RecordAbandonedGame((int)_elapsed.Elapsed.TotalSeconds)) _main.ShowHome();
         }
     }

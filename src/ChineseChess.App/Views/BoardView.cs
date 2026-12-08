@@ -7,6 +7,24 @@ using ChineseChess.Core;
 
 namespace ChineseChess.App.Views;
 
+/// <summary>棋盘两套配色（浅色 / 深色）。集中定义，避免散落在 Render 里。</summary>
+internal sealed record BoardPalette(
+    Color Grid, Color Muted, Color Text, Color Red, Color Black, Color Accent,
+    Color LastMoveFrom, Color LastMoveTo, Color Hint, Color PieceBackground, Color CheckOverlay)
+{
+    public static readonly BoardPalette Light = new(
+        Color.Parse("#8A7A66"), Color.Parse("#F0E6D2"), Color.Parse("#5C4A38"),
+        Color.Parse("#C62828"), Color.Parse("#212121"), Color.Parse("#1976D2"),
+        Color.Parse("#9E9E9E"), Color.Parse("#EF6C00"), Color.Parse("#2E7D32"),
+        Colors.White, Color.Parse("#33C62828"));
+
+    public static readonly BoardPalette Dark = new(
+        Color.Parse("#6B5F52"), Color.Parse("#2B2622"), Color.Parse("#CBBFAF"),
+        Color.Parse("#EF5350"), Color.Parse("#E0DCD6"), Color.Parse("#64B5F6"),
+        Color.Parse("#757575"), Color.Parse("#FFB74D"), Color.Parse("#81C784"),
+        Color.Parse("#3A332D"), Color.Parse("#66EF5350"));
+}
+
 /// <summary>
 /// 矢量棋盘控件：BoardView : Control，Render(DrawingContext) 分层绘制。
 /// 100–200% DPI 清晰；对局/复盘/闯关/自由摆棋四处复用。
@@ -53,18 +71,19 @@ public sealed class BoardView : Control
         if (size <= 0) return;
 
         // 棋盘配色是产品视觉的一部分，不跟 Arc 令牌走；但深色模式下不能仍是亮米色底，所以按主题变体分两套。
-        var dark = ActualThemeVariant == ThemeVariant.Dark;
-        var gridBrush = new SolidColorBrush(dark ? Color.Parse("#6B5F52") : Color.Parse("#8A7A66"));
-        var mutedBrush = new SolidColorBrush(dark ? Color.Parse("#2B2622") : Color.Parse("#F0E6D2"));
-        var textBrush = new SolidColorBrush(dark ? Color.Parse("#CBBFAF") : Color.Parse("#5C4A38"));
-        var redBrush = new SolidColorBrush(dark ? Color.Parse("#EF5350") : Color.Parse("#C62828"));
-        var blackBrush = new SolidColorBrush(dark ? Color.Parse("#E0DCD6") : Color.Parse("#212121"));
-        var accentBrush = new SolidColorBrush(dark ? Color.Parse("#64B5F6") : Color.Parse("#1976D2"));
-        var lastMoveFromBrush = new SolidColorBrush(dark ? Color.Parse("#757575") : Color.Parse("#9E9E9E"));
-        var lastMoveToBrush = new SolidColorBrush(dark ? Color.Parse("#FFB74D") : Color.Parse("#EF6C00"));
-        var hintBrush = new SolidColorBrush(dark ? Color.Parse("#81C784") : Color.Parse("#2E7D32"));
-        var pieceBg = new SolidColorBrush(dark ? Color.Parse("#3A332D") : Colors.White);
-        var checkOverlay = new SolidColorBrush(dark ? Color.Parse("#66EF5350") : Color.Parse("#33C62828"));
+        // 色值集中在 BoardPalette，避免深色主题新增/调整时漏改某处。
+        var palette = ActualThemeVariant == ThemeVariant.Dark ? BoardPalette.Dark : BoardPalette.Light;
+        var gridBrush = new SolidColorBrush(palette.Grid);
+        var mutedBrush = new SolidColorBrush(palette.Muted);
+        var textBrush = new SolidColorBrush(palette.Text);
+        var redBrush = new SolidColorBrush(palette.Red);
+        var blackBrush = new SolidColorBrush(palette.Black);
+        var accentBrush = new SolidColorBrush(palette.Accent);
+        var lastMoveFromBrush = new SolidColorBrush(palette.LastMoveFrom);
+        var lastMoveToBrush = new SolidColorBrush(palette.LastMoveTo);
+        var hintBrush = new SolidColorBrush(palette.Hint);
+        var pieceBg = new SolidColorBrush(palette.PieceBackground);
+        var checkOverlay = new SolidColorBrush(palette.CheckOverlay);
 
         // 1. 棋盘底
         context.FillRectangle(mutedBrush, new Rect(OriginX - size * 0.5, OriginY - size * 0.5, size * 9, size * 10));
