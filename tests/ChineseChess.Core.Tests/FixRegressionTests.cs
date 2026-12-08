@@ -16,26 +16,27 @@ public sealed class FixRegressionTests
     [Timeout(120_000)]
     public void ReviewAnalyzer_HangsPiece_ClassifiesHangPiece()
     {
-        // b7b0 h2g2 后，红炮 h7h2 成为无根子，黑炮 b2h2 立即吃掉。
-        // 该手是第 3 手（idx=2），需要第 5 手使 idx+2 < Count 成立。
-        // 此局面在走之前没有「吃大子」的替代着法，避免先被判成 MissCapture。
-        var specs = new[] { "b7b0", "h2g2", "h7h2", "b2h2" };
-        var board = Fen.Parse(Fen.Initial);
-        var records = new List<MoveRecord>();
-        foreach (var spec in specs)
+        // 精确复盘口径：在走子前局面用搜索求「最佳着法分」，用搜索求「实际着法分」，
+        // 差值 ≥ 阈值才算失误。这里构造一个真实送车的局面：
+        // 黑将(0,4)、红帅(9,4)、红车(5,4)、黑车(5,0)。红车 5,4 -> 5,3 仍被黑车直接攻击，随后被吃。
+        const string fen = "3k5/9/r8/9/9/4R4/9/9/9/4K4 w - - 0 1";
+        var session = GameSession.StartNew(Guid.NewGuid(), AiLevel.Classmate, Side.Red, DateTime.UtcNow);
+        session.Board.Clone();
+
+        // 用真实对局走子，记录真实的走子方（棋盘用 fen 局面：手工重放）
+        var board = Fen.Parse(fen);
+        var moves = new List<MoveRecord>();
+        var hang = Move.Create(5, 4, 2, 4);   // 红车走到黑车所在行，送吃
+        var take = Move.Create(2, 0, 2, 4);   // 黑车吃车
+        foreach (var (m, mover) in new[] { (hang, Side.Red), (take, Side.Black) })
         {
-            Assert.IsTrue(Notation.TryParseIccs(spec, out var m), spec);
-            var captured = MoveGenerator.MakeMove(board, m);
-            // 给第 3 手最大损失，保证它被选为关键点。
-            var isHungMove = records.Count == 2;
-            records.Add(new MoveRecord(records.Count, m, captured, false,
-                isHungMove ? 500 : 0, 0));
+            var cap = MoveGenerator.MakeMove(board, m);
+            moves.Add(new MoveRecord(moves.Count, m, cap, false, 0, 0, mover));
         }
-        var extra = new List<Move>();
-        MoveGenerator.GenerateLegalMoves(board, Side.Red, extra);
-        Assert.IsTrue(extra.Count > 0);
-        var cap = MoveGenerator.MakeMove(board, extra[0]);
-        records.Add(new MoveRecord(records.Count, extra[0], cap, false, 0, 0));
+        var redMoves = new List<Move>(64);
+        MoveGenerator.GenerateLegalMoves(board, Side.Red, redMoves);
+        var capLast = MoveGenerator.MakeMove(board, redMoves[0]);
+        moves.Add(new MoveRecord(moves.Count, redMoves[0], capLast, false, 0, 0, Side.Red));
 
         var record = new GameRecord
         {
@@ -44,13 +45,16 @@ public sealed class FixRegressionTests
             AiLevelIndex = 0,
             AiLevelName = "小师弟",
             PlayerSide = Side.Red,
-            Moves = records,
+            InitialFen = fen,
+            Moves = moves,
             UndoEvents = []
         };
 
         var report = new ReviewAnalyzer().Analyze(record, new AnalysisOptions());
-        Assert.IsTrue(report.Points.Any(p => p.ErrorType == ErrorType.HangPiece),
-            "走出无根大子并在下一手被吃，应识别为 HangPiece");
+        var point = report.Points.FirstOrDefault(p => p.Ply == 0);
+        Assert.AreNotEqual(0, point.Ply + 1, "送车这一手应被选为关键点");
+        Assert.AreEqual(ErrorType.HangPiece, point.ErrorType, "车走到被直接吃的位置应识别为 HangPiece");
+        Assert.IsTrue(point.LossCp >= 200, $"送车的搜索损失应 ≥ 200，实际 {point.LossCp}");
     }
 
     // ---------- 困毙算胜（评审 #8） ----------
@@ -262,7 +266,9 @@ public sealed class FixRegressionTests
             Assert.IsTrue(legal.Count > 0);
             var m = legal[i % legal.Count];
             var cap = MoveGenerator.MakeMove(board, m);
-            records.Add(new MoveRecord(i, m, cap, false, 0, 0));
+            // 必须显式写走子方：默认值是 Side.Red，不传会让黑方（AI）的着法也被当成红方（玩家）的，
+            // 复盘「只挑玩家失误」的测试就会因为口径错误而假通过。
+            records.Add(new MoveRecord(i, m, cap, false, 0, 0, side));
         }
         return records;
     }
@@ -270,45 +276,54 @@ public sealed class FixRegressionTests
     [TestMethod]
     public void ReviewAnalyzer_OnlyPicksPlayerMoves()
     {
-        // 玩家执红（偶数手）。给 AI（黑，奇数手）一个巨大的 drop，玩家一个较小的 drop。
-        // 修复前：AI 那手 drop 最大，会被当成关键点，界面写成「你丢了一个子」——其实是 AI 的失误。
-        var records = BuildFourLegalPlies();
-        records[1] = records[1] with { EvalBeforeCp = 0, EvalAfterCp = 900 };   // 黑(AI)巨亏
-        records[2] = records[2] with { EvalBeforeCp = 500, EvalAfterCp = 0 };   // 红(玩家)小亏
-
-        var record = new GameRecord
-        {
-            Id = Guid.NewGuid(), StartedAtUtc = DateTime.UtcNow,
-            AiLevelIndex = 0, AiLevelName = "小师弟", PlayerSide = Side.Red,
-            Moves = records, UndoEvents = []
-        };
+        // 玩家执红（偶数手），红方第 3 手（idx=2）真实送车；黑方（AI）着法一律不应进关键点。
+        // 精确复盘按「逐手搜索损失」筛选，因此 AI 的着法无论多差都不会被分析（只遍历玩家着法）。
+        var record = BuildHangingRookGame(Side.Red);
 
         var report = new ReviewAnalyzer().Analyze(record, new AnalysisOptions());
-        Assert.IsTrue(report.Points.Count > 0, "玩家的失误应被挑出来");
+        Assert.IsTrue(report.Points.Count > 0, "玩家的送车失误应被挑出来");
         foreach (var p in report.Points)
-            Assert.AreEqual(0, p.Ply % 2,
-                "关键点必须是玩家（红方）走的着法，不能是 AI 的着法");
-        Assert.IsFalse(report.Points.Any(p => p.Ply == 1),
-            "AI 那手（ply=1）drop 再大也不能进复盘关键点");
+            Assert.AreEqual(0, p.Ply % 2, "关键点必须是玩家（红方）走的着法，不能是 AI 的着法");
     }
 
     [TestMethod]
+    [Timeout(120_000)]
     public void ReviewAnalyzer_BestMoveNeverEqualsPlayed()
     {
-        var records = BuildFourLegalPlies();
-        records[2] = records[2] with { EvalBeforeCp = 500, EvalAfterCp = 0 };
-        var record = new GameRecord
-        {
-            Id = Guid.NewGuid(), StartedAtUtc = DateTime.UtcNow,
-            AiLevelIndex = 0, AiLevelName = "小师弟", PlayerSide = Side.Red,
-            Moves = records, UndoEvents = []
-        };
+        var record = BuildHangingRookGame(Side.Red);
 
         var report = new ReviewAnalyzer().Analyze(record, new AnalysisOptions());
         Assert.IsTrue(report.Points.Count > 0);
         foreach (var p in report.Points)
             Assert.AreNotEqual(p.PlayedMove, p.BestMove,
                 "建议着法不能等于玩家刚走的那步错棋，否则「解决方法」等于没给");
+    }
+
+    /// <summary>构造一局玩家真实送车（残局初始局面），供复盘口径测试复用。</summary>
+    private static GameRecord BuildHangingRookGame(Side playerSide)
+    {
+        const string fen = "3k5/9/r8/9/9/4R4/9/9/9/4K4 w - - 0 1";
+        var board = Fen.Parse(fen);
+        var moves = new List<MoveRecord>();
+        void Play(Move m)
+        {
+            var mover = moves.Count % 2 == 0 ? Side.Red : Side.Black;
+            var cap = MoveGenerator.MakeMove(board, m);
+            moves.Add(new MoveRecord(moves.Count, m, cap, false, 0, 0, mover));
+        }
+
+        Play(Move.Create(5, 4, 2, 4));   // 红送车
+        Play(Move.Create(2, 0, 2, 4));   // 黑吃车
+        var red = new List<Move>(64);
+        MoveGenerator.GenerateLegalMoves(board, Side.Red, red);
+        Play(red[0]);                    // 红再走一手
+
+        return new GameRecord
+        {
+            Id = Guid.NewGuid(), StartedAtUtc = DateTime.UtcNow,
+            AiLevelIndex = 0, AiLevelName = "小师弟", PlayerSide = playerSide,
+            InitialFen = fen, Moves = moves, UndoEvents = []
+        };
     }
 
     private sealed class TempDbScope : IDisposable

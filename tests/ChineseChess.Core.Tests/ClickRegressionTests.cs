@@ -196,6 +196,41 @@ public sealed class ClickRegressionTests
     }
 
     [TestMethod]
+    public void PuzzleSession_InvalidSolution_IsFlaggedAndFailsSafely()
+    {
+        // 回归 M-10：题面解法含非法着法时，不能照单执行（会移动空格上的棋子），必须标记并判失败。
+        var s = new PuzzleSession(Fen.Initial, Side.Red, 1, [M("a5a4")]);   // 初始局面 row 5 是空格
+        Assert.IsTrue(s.InvalidSolution);
+
+        var outcome = s.TryAttackerMove(M("a5a4"));
+        Assert.AreEqual(PuzzleStepOutcome.Failed, outcome);
+        Assert.IsTrue(s.IsFinished && s.Failed);
+    }
+
+    [TestMethod]
+    public void PuzzleSession_ValidBuiltinSolutions_AreNotFlagged()
+    {
+        // 内置题库的解法应当全部合法；任何一道被标成 InvalidSolution 都说明题库/校验口径出了问题。
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "puzzles", "builtin.json")))
+            root = Path.GetDirectoryName(root);
+        Assert.IsNotNull(root, "找不到仓库 puzzles/builtin.json");
+
+        using var doc = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(root, "puzzles", "builtin.json")));
+        foreach (var e in doc.RootElement.EnumerateArray())
+        {
+            var id = e.GetProperty("Id").GetString();
+            var fen = e.GetProperty("Fen").GetString()!;
+            var side = e.GetProperty("SideToMove").GetInt32() == 1 ? Side.Red : Side.Black;
+            var mateIn = e.GetProperty("MateIn").GetInt32();
+            var solution = Notation.ParseIccsSequence(e.GetProperty("Solution").GetString()!);
+            var s = new PuzzleSession(fen, side, mateIn, solution);
+            Assert.IsFalse(s.InvalidSolution, $"{id} 的解法被判定为非法");
+        }
+    }
+
+    [TestMethod]
     public void PuzzleSession_OutOfMovesWithoutMate_FailsInsteadOfSoftLock()
     {
         // 1 步杀的题却只走了一手普通着法：攻方手数到 1 且未取胜 → 判失败，不再接受走子。

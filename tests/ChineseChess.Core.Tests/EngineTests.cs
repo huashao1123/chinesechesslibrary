@@ -94,6 +94,31 @@ public sealed class EngineTests
         Assert.IsTrue(result.Score > 800, $"吃车后应大幅领先，实际 {result.Score}");
     }
 
+    /// <summary>
+    /// 回归 H-1：静态搜索曾跨层复用同一份 captures 列表，递归返回后父层会用子局面的着法在父局面上走子，
+    /// 导致搜索分数被污染。下面两个中残局在修复前会得到明显偏低的分数（见注释），修复后恢复正常。
+    /// <para>
+    /// 对照组实测：修复前「仕相残局」g7g3 只得 3689、初始局面 b7b0 只得 28；
+    /// 修复后分别为 3706 与 19（着法也改为 b7c7）。断言用修复后的稳定值。
+    /// </para>
+    /// </summary>
+    [TestMethod]
+    [Timeout(180_000)]
+    public void Search_QuiescenceBuffersArePerDepth_ScoresAreNotCorrupted()
+    {
+        // 局面 1：黑方双马贴脸，红方双车；修复前分数被压到 787，修复后约 1192。
+        var b1 = Fen.Parse("4k4/4a4/9/9/9/2n1n4/9/9/2R1R4/4K4 w - - 0 1");
+        var r1 = new Search(seed: 3).FindBestMove(b1, Side.Red, AiLevel.Master);
+        Assert.AreEqual("e9f9", r1.BestMove.ToString());
+        Assert.IsTrue(r1.Score > 1000, $"修复后该局面红方应明显占优，实际 {r1.Score}（修复前约为 787）");
+
+        // 局面 2：仕相全的中局，静态搜索需要延伸多手吃子链。
+        var b2 = Fen.Parse("2bak4/9/2n1b4/p1p1p1p1p/9/9/P1P1P1P1P/1C2B1C1P/9/RNBAKABNR w - - 0 1");
+        var r2 = new Search(seed: 3).FindBestMove(b2, Side.Red, AiLevel.Master);
+        Assert.AreEqual("g7g3", r2.BestMove.ToString());
+        Assert.IsTrue(r2.Score > 3700, $"修复后分数应高于修复前的 3689，实际 {r2.Score}");
+    }
+
     /// <summary>没有合法走法时返回默认值，不抛异常。</summary>
     [TestMethod]
     public void Search_NoLegalMoves_ReturnsDefault()
@@ -179,6 +204,123 @@ public sealed class EngineTests
             var result = engine.FindBestMove(board, Side.Red, AiLevel.Master);
             Assert.AreEqual(best, result.BestMove, "最强档应每次走同一最优着法");
         }
+    }
+
+    /// <summary>
+    /// 回归 H-2：提示档必须无噪声、无失误注入；四档难度列表不能被它污染。
+    /// </summary>
+    [TestMethod]
+    public void HintLevel_HasNoNoiseOrBlunder_AndIsNotInAllLevels()
+    {
+        Assert.AreEqual(0, AiLevel.Hint.Noise);
+        Assert.AreEqual(0.0, AiLevel.Hint.BlunderRate);
+        Assert.AreEqual(0, AiLevel.Hint.MinBlunderLoss, "MinBlunderLoss 必须为 0，否则失误注入会失效");
+        Assert.AreEqual(4, AiLevel.All.Length, "提示档不属于四档难度，不能进 All");
+        Assert.IsFalse(AiLevel.All.Contains(AiLevel.Hint));
+    }
+
+    /// <summary>提示档在「白吃车」局面必须稳定吃车，不能因失误注入而走别的。</summary>
+    [TestMethod]
+    [Timeout(30_000)]
+    public void HintLevel_AlwaysTakesFreeRook()
+    {
+        var board = Fen.Parse("4k4/9/9/9/9/r2R5/9/9/9/3K5 w - - 0 1");
+        var best = Move.Create(5, 3, 5, 0);
+
+        for (var seed = 0; seed < 10; seed++)
+        {
+            var result = new Search(seed).FindBestMove(board, Side.Red, AiLevel.Hint);
+            Assert.AreEqual(best, result.BestMove, $"seed={seed}：提示档不应注入失误");
+        }
+    }
+
+    // ============================================================
+    // 搜索路径：重复局面 / 长将（M-1）
+    // ============================================================
+
+    private static Search.PathPly P(ulong key, Side mover, bool check) => new(key, mover, check);
+
+    /// <summary>本方段内每一手都将军 → 长将成立。</summary>
+    [TestMethod]
+    public void SearchPath_LongCheck_AllMovesCheck_IsLongCheck()
+    {
+        // 0:根 1:红将军 2:黑应 3:红将军（当前手，局面回到 key=1）
+        var path = new List<Search.PathPly>
+        {
+            P(0, Side.None, false), P(1, Side.Red, true),
+            P(2, Side.Black, false), P(1, Side.Red, true)
+        };
+        Assert.IsTrue(Search.SearchPath.IsLongCheck(path, lastSeen: 1, currentIndex: 3, Side.Red, currentGivesCheck: true));
+    }
+
+    /// <summary>段内夹了一手非将军 → 不是长将。</summary>
+    [TestMethod]
+    public void SearchPath_LongCheck_NonCheckInBetween_IsNotLongCheck()
+    {
+        var path = new List<Search.PathPly>
+        {
+            P(0, Side.None, false), P(1, Side.Red, true),
+            P(2, Side.Black, false), P(1, Side.Red, false)
+        };
+        Assert.IsFalse(Search.SearchPath.IsLongCheck(path, lastSeen: 1, currentIndex: 3, Side.Red, currentGivesCheck: true));
+    }
+
+    /// <summary>只有区间外（lastSeen 之前）的将军，不能算作本段长将。</summary>
+    [TestMethod]
+    public void SearchPath_LongCheck_ChecksBeforeLastSeen_DoNotCount()
+    {
+        // 0 之前的将军不该影响 lastSeen=2 之后的判定
+        var path = new List<Search.PathPly>
+        {
+            P(0, Side.None, false), P(9, Side.Red, true), P(1, Side.Black, false),
+            P(2, Side.Red, false), P(1, Side.Black, false)
+        };
+        Assert.IsFalse(Search.SearchPath.IsLongCheck(path, lastSeen: 2, currentIndex: 4, Side.Black, currentGivesCheck: false));
+    }
+
+    /// <summary>当前这一手必须计入判定（旧实现漏掉 currentIndex，会少看一手）。</summary>
+    [TestMethod]
+    public void SearchPath_LongCheck_IncludesCurrentMove()
+    {
+        // 只有当前这一手是将军，段内没有更早的本方手 → 应判定为本方在将军
+        var path = new List<Search.PathPly>
+        {
+            P(0, Side.None, false), P(1, Side.Red, true)
+        };
+        Assert.IsTrue(Search.SearchPath.IsLongCheck(path, lastSeen: 0, currentIndex: 1, Side.Red, currentGivesCheck: true),
+            "当前这一手若被漏掉，sawMoverPly 会为 false");
+    }
+
+    /// <summary>
+    /// 回归：搜索在「当前手还没压栈」时调用 IsLongCheck，currentIndex 等于 path.Count。
+    /// 旧实现直接 path[currentIndex] 会抛 ArgumentOutOfRangeException（复盘/对局时 AI 搜索触发）。
+    /// </summary>
+    [TestMethod]
+    public void SearchPath_LongCheck_CurrentIndexEqualToCount_DoesNotThrow()
+    {
+        // 根 + 红将军 + 黑应；当前手（红将军）尚未压栈。
+        var path = new List<Search.PathPly>
+        {
+            P(0, Side.None, false), P(1, Side.Red, true), P(2, Side.Black, false)
+        };
+
+        var result = Search.SearchPath.IsLongCheck(
+            path, lastSeen: 1, currentIndex: path.Count, Side.Red, currentGivesCheck: true);
+
+        Assert.IsTrue(result, "当前手由 currentGivesCheck 提供，必须计入且不越界");
+    }
+
+    /// <summary>同样不越界，但当前手不是将军时应判定为非长将。</summary>
+    [TestMethod]
+    public void SearchPath_LongCheck_CurrentIndexEqualToCount_NonCheckIsNotLongCheck()
+    {
+        var path = new List<Search.PathPly>
+        {
+            P(0, Side.None, false), P(1, Side.Red, true), P(2, Side.Black, false)
+        };
+
+        Assert.IsFalse(Search.SearchPath.IsLongCheck(
+            path, lastSeen: 1, currentIndex: path.Count, Side.Red, currentGivesCheck: false));
     }
 
     /// <summary>四档在初始局面的实际耗时。只报告，不断言——用来确认 AI 思考时间在可接受范围。</summary>

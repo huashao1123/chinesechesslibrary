@@ -57,6 +57,8 @@ public sealed class ContentFallbackTests
             "home_continue", "home_first", "home_new",
             "rest_msg", "rest_lost", "rest_empty",
             "review_gorest_10min", "review_backhome",
+            "review_hint", "review_hint_done", "review_correct",
+            "review_tip1", "review_tip2", "review_tip3",
         ];
 
         var missing = codeKeys.Where(k => !merged.ContainsKey(k) || string.IsNullOrWhiteSpace(merged[k])).ToArray();

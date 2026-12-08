@@ -10,72 +10,6 @@ internal static class Generator
     private sealed record Puzzle(string Id, string Category, string Fen, int SideToMove, int MateIn,
         string Solution, int Difficulty, string VerifiedAt, string VerifiedEngine);
 
-    /// <summary>
-    /// 起始局面合法性：两将各一、在九宫、不照面、非走子方不被将。
-    /// 枚举出的残局必须满足这些条件，否则题目本身非法。
-    /// </summary>
-    private static bool IsLegalStart(Board board, Side sideToMove)
-    {
-        if (MoveGenerator.FindKing(board, Side.Red) < 0) return false;
-        if (MoveGenerator.FindKing(board, Side.Black) < 0) return false;
-
-        var redKing = MoveGenerator.FindKing(board, Side.Red);
-        var blackKing = MoveGenerator.FindKing(board, Side.Black);
-        if (!Board.InPalace(Side.Red, Board.RowOf(redKing), Board.ColOf(redKing))) return false;
-        if (!Board.InPalace(Side.Black, Board.RowOf(blackKing), Board.ColOf(blackKing))) return false;
-
-        // 将帅照面：同列且中间无子（IsAttacked 已含此判定，但这里显式检查更清晰）。
-        if (Board.ColOf(redKing) == Board.ColOf(blackKing))
-        {
-            var r1 = Math.Min(Board.RowOf(redKing), Board.RowOf(blackKing));
-            var r2 = Math.Max(Board.RowOf(redKing), Board.RowOf(blackKing));
-            var clear = true;
-            for (var r = r1 + 1; r < r2; r++)
-                if (board[r, Board.ColOf(redKing)] != 0) { clear = false; break; }
-            if (clear) return false;
-        }
-
-        // 非走子方不能已被将军。
-        if (MoveGenerator.IsInCheck(board, Piece.Opponent(sideToMove))) return false;
-        // 走子方也不能同时被将（局面本身不合法）。
-        if (MoveGenerator.IsInCheck(board, sideToMove)) return false;
-        return true;
-    }
-
-    /// <summary>最短杀是否唯一：首手能达成最短杀的着法必须恰好只有一招。</summary>
-    private static bool IsUniqueFirstMove(Board board, Side attacker, MateSolution result, MateSolver solver)
-    {
-        if (!result.Exists || result.PrincipalVariation.Count == 0) return false;
-        var winning = result.PrincipalVariation[0];
-        var moves = new List<Move>(64);
-        MoveGenerator.GenerateLegalMoves(board, attacker, moves);
-        var count = 0;
-        foreach (var m in moves)
-        {
-            var captured = MoveGenerator.MakeMove(board, m);
-            bool wins;
-            if (result.MinPlies == 1)
-            {
-                // 题库口径：N 步杀要求将死，困毙不计入，保证解唯一。
-                var status = Referee.Evaluate(board, Piece.Opponent(attacker));
-                wins = status.Result == (attacker == Side.Red ? GameResult.RedWin : GameResult.BlackWin)
-                       && status.Reason == GameEndReason.Checkmate;
-            }
-            else
-            {
-                // 攻方首手之后轮到防守方（剩余 ply 为偶数），用 CanForceWinWithin 求解。
-                wins = solver.CanForceWinWithin(board, Piece.Opponent(attacker), attacker, result.MinPlies - 1);
-            }
-            MoveGenerator.UnmakeMove(board, m, captured);
-            if (wins)
-            {
-                count++;
-                if (count > 1) return false;
-            }
-        }
-        return count == 1 && winning != default;
-    }
-
     public static void Generate(string outputPath)
     {
         var solver = new MateSolver();
@@ -116,12 +50,12 @@ internal static class Generator
                 board[9, 3] = Piece.Encode(Side.Red, PieceType.King);
                 board[r1, c1] = Piece.Encode(Side.Red, t1);
                 board[r2, c2] = Piece.Encode(Side.Red, t2);
-                if (!IsLegalStart(board, Side.Red)) continue;
+                if (!PuzzleRules.IsLegalStart(board, Side.Red)) continue;
 
                 // 候选局面：红方一步杀（最短 + 唯一首手）。
                 var result = solver.Solve(board, Side.Red, 1);
                 if (!result.Exists || result.MinPlies != 1 || result.SolutionCount == 0) continue;
-                if (!IsUniqueFirstMove(board, Side.Red, result, solver)) continue;
+                if (!PuzzleRules.IsUniqueFirstMove(board, Side.Red, result, solver)) continue;
 
                 var solution = Notation.MovesToIccs(result.PrincipalVariation);
                 if (string.IsNullOrWhiteSpace(solution)) continue;

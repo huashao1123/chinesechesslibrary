@@ -68,6 +68,32 @@ public sealed class RestCountdownTests
         Assert.IsTrue(remaining < 600_000, "锚点比现在早 1 小时应正常抵扣，不能被当成回拨");
     }
 
+    [TestMethod]
+    public void RestGuard_Sleep_CountsWallClockEvenIfMonotonicStalls()
+    {
+        // 休眠时 QPC 可能不推进：单调流逝为 0、墙上时钟前进 5 分钟，休息时间必须照扣。
+        using var scope = new TempDbScope();
+        var store = new RestStateStore(scope.Db);
+        var clock = new FakeClock { Monotonic = 1_000, Wall = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) };
+        store.Save(new RestState
+        {
+            TotalSeconds = 600, RemainingMs = 600_000, IsResting = true, FirstGameDone = true,
+            MonotonicAnchor = 1_000, WallAnchorUtc = clock.Wall
+        });
+
+        clock.Wall = clock.Wall.AddMinutes(5);   // 单调时钟不动
+        var remaining = new RestGuard(clock, store).Tick();
+        Assert.AreEqual(300_000, remaining, "休眠的 5 分钟必须从休息时间里扣除");
+    }
+
+    private sealed class FakeClock : IClock
+    {
+        public long Monotonic;
+        public DateTime Wall;
+        public long MonotonicMs => Monotonic;
+        public DateTime WallUtcNow => Wall;
+    }
+
     private sealed class TempDbScope : IDisposable
     {
         public Db Db { get; }
