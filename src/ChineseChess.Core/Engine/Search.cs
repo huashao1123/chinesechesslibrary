@@ -313,7 +313,11 @@ public sealed class Search : IEngine
 
         if (depth <= 0) return Quiescence(ctx, side, alpha, beta, 0);
 
-        var moves = ctx.MoveBuffers[Math.Min(ply, ctx.MoveBuffers.Length - 1)];
+        // 缓冲区按 ply 分层；超出预分配层数会让父子层共用同一 List（H-1 的串数据问题）。
+        // 正常上限 = MaxDepth(6) + 静态搜索延伸(8) = 14，32 层足够；这里显式拦下异常深度，避免静默出错。
+        if (ply >= ctx.MoveBuffers.Length)
+            throw new InvalidOperationException($"搜索层数 {ply} 超出缓冲区 {ctx.MoveBuffers.Length}，请同步调整预分配");
+        var moves = ctx.MoveBuffers[ply];
         MoveGenerator.GenerateLegalMoves(ctx.Board, side, moves);
 
         if (moves.Count == 0) return -MateScore + ply;   // 将死或困毙，越晚发生越好
@@ -375,7 +379,10 @@ public sealed class Search : IEngine
         if (standPat > alpha) alpha = standPat;
 
         // 静态搜索只延伸吃子；all / captures 按深度取各自的缓冲，避免每节点分配、也避免跨层串数据。
-        var bufferIndex = Math.Min(depth, ctx.QuiCaptureBuffers.Length - 1);
+        // 静态搜索深度上限是 MaxQuiescenceDepth(8)，32 层缓冲足够；超限同样显式报错而不是共用缓冲。
+        if (depth >= ctx.QuiCaptureBuffers.Length)
+            throw new InvalidOperationException($"静态搜索层数 {depth} 超出缓冲区 {ctx.QuiCaptureBuffers.Length}");
+        var bufferIndex = depth;
         var all = ctx.QuiAllBuffers[bufferIndex];
         MoveGenerator.GenerateLegalMoves(ctx.Board, side, all);
 

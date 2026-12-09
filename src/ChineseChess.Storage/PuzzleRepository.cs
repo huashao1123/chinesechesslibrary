@@ -70,14 +70,17 @@ public sealed class PuzzleRepository
 
 
         using var connection = _db.Open();
-        using var tx = connection.BeginTransaction();
 
+        // 版本检查必须在开事务之前：事务内直接 return 会让它既不提交也不回滚（依赖 Dispose 隐式回滚），
+        // 以后若在 return 前加了写入就会静默丢数据。
         using (var versionCmd = connection.CreateCommand())
         {
             versionCmd.CommandText = "SELECT value FROM app_meta WHERE key = 'puzzle_content_version'";
             if (Equals(versionCmd.ExecuteScalar(), contentVersion))
                 return 0;
         }
+
+        using var tx = connection.BeginTransaction();
 
         using (var retireCmd = connection.CreateCommand())
         {

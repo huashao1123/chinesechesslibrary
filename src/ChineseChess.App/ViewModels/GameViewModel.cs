@@ -386,15 +386,15 @@ public sealed partial class GameViewModel : ViewModelBase
         _aiCts?.Cancel();
         _currentHint = null;   // 悔棋后局面变了，旧提示作废
         var r = (UndoReason)n;
+        IReadOnlyList<MoveRecord> removed;
         try
         {
-            var removed = _session.Undo(r);
-            _games.Undo(_session.Id, _session.MoveCount, r, DateTime.UtcNow);
-            _ = removed;
+            // 内存回退先做；终局/次数用完/无可悔棋等会在这里抛出，直接提示并中止。
+            removed = _session.Undo(r);
         }
         catch (InvalidOperationException ex)
         {
-            Hint = ex.Message;   // 终局/次数用完/无可悔棋等，给用户提示而不是崩溃
+            Hint = ex.Message;
             return;
         }
         catch (ArgumentException ex)
@@ -402,6 +402,20 @@ public sealed partial class GameViewModel : ViewModelBase
             Hint = ex.Message;
             return;
         }
+
+        // 落库单独兜底：库写失败不能让内存回退白做，也不能把异常抛到 UI 线程。
+        // 此时内存已回退、库未回退，提示用户这一手没记进库，后续落库仍按内存手数继续。
+        try
+        {
+            _games.Undo(_session.Id, _session.MoveCount, r, DateTime.UtcNow);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "悔棋落库失败");
+            SaveStatus = _content.Get("db_write_fail");
+            Hint = SaveStatus;
+        }
+        _ = removed;
         SyncBoard();
         // 执黑悔棋后轮到 AI（Red）走；不重新触发就会永远卡在「他正在想…」之前的空档。
         if (!_session.IsOver && _session.SideToMove != _session.PlayerSide)

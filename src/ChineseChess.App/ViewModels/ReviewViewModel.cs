@@ -60,7 +60,7 @@ public sealed partial class ReviewViewModel : ViewModelBase
     /// 否则写「回首页」，避免点了却没出现休息页让人困惑。
     /// </summary>
     public string RestButtonText => _main.WillRestAfterReview(_gameId, _main.LastGamePlayedSeconds)
-        ? _content.Get("review_gorest_10min")
+        ? string.Format(_content.Get("review_gorest_minutes"), _main.RestDurationMinutes)
         : _content.Get("review_backhome");
 
     public bool IsScreen1 => Screen == 1;

@@ -26,7 +26,7 @@ public sealed partial class RestViewModel : ViewModelBase
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private IReadOnlyList<RestGameItem> _recentGames = [];
 
-    public RestViewModel(MainViewModel main, RestGuard guard, GameRepository games, SettingsRepository settings, ContentProvider content)
+    public RestViewModel(MainViewModel main, RestGuard guard, GameRepository games, ContentProvider content)
     {
         _main = main;
         _guard = guard;

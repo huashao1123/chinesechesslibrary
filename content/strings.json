@@ -84,5 +84,6 @@
   "retry": "重试",
   "ai_slow": "他想了很久…",
   "db_write_fail": "这盘暂时存不下来",
-  "review_hint_done": "已给到答案"
+  "review_hint_done": "已给到答案",
+  "review_gorest_minutes": "看完了，去休息 {0} 分钟"
 }

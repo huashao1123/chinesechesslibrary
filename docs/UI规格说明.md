@@ -625,6 +625,8 @@ Microsoft YaHei UI, Microsoft YaHei, SimHei, Segoe UI
 
 **解锁规则**：同分类内顺序解锁（过 1 解锁 2）；分类之间不互相锁。
 
+> **实现说明**：解锁判定在 `ChineseChess.Core.PuzzleUnlock`（纯函数，按 category 分组、组内按序号排序，首关恒解锁、其余看前一关 `stars > 0`）。列表项未解锁时前置 🔒 且 `IsEnabled=false`；`OpenPuzzleCommand` 也会再次校验，防止程序触发绕过。
+
 ### 6.2 解题页
 
 ```

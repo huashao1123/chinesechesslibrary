@@ -133,8 +133,8 @@ public sealed class GameSession
             HalfmoveClock = snapshot.Context.HalfmoveClock;
             FullmoveNumber = snapshot.Context.FullmoveNumber;
             _history.Pop();
-
-            if (_snapshots.Count == 0) break;
+            // 不做「快照用完就提前 break」：上面已保证至少 2 份快照，循环固定回退 2 手。
+            // 若真的只回退 1 手，_history 与 _moves 会不同步，所以宁可让它抛，也不静默留下不一致。
         }
 
         _undoEvents.Add(new UndoEvent(_moves.Count, reason, DateTime.UtcNow));

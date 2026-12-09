@@ -13,7 +13,8 @@
             <ItemsControl ItemsSource="{Binding Lines}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Button Content="{Binding Display}"
+                        <Button Content="{Binding Label}"
+                                IsEnabled="{Binding IsUnlocked}"
                                 Command="{Binding $parent[ItemsControl].((vm:PuzzleListViewModel)DataContext).OpenPuzzleCommand}"
                                 CommandParameter="{Binding}"
                                 HorizontalAlignment="Stretch"
