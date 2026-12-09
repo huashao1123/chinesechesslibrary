@@ -4,8 +4,8 @@
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              x:Class="ChineseChess.App.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-                  Background="{arc:ArcDesignTokenResource Background}">
+    <Grid Background="{arc:ArcDesignTokenResource Background}">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <Grid MaxWidth="920" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" Margin="32,28" HorizontalAlignment="Stretch">
             <!-- 标题栏 -->
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,20" VerticalAlignment="Center">
@@ -66,10 +66,21 @@
                     <TextBlock Text="休息与窗口" Classes="sectionTitle" />
                     <Grid ColumnDefinitions="240,*" RowDefinitions="Auto,Auto" Margin="0,4">
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="休息时间" Classes="muted" VerticalAlignment="Center" />
-                        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                            <Border Classes="softCard" Padding="12,6" VerticalAlignment="Center">
-                                <TextBlock Text="10 分钟（累计 10 局或玩满 45 分钟后）" Classes="muted" />
-                            </Border>
+                        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="6">
+                            <TextBlock Text="{Binding RestDurationText}" Classes="muted" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <!-- 长按 3 秒才弹确认，防孩子误改 -->
+                                <arc:Button Content="5 分钟" Variant="{Binding Rest5Variant}" Tag="5"
+                                            Command="{Binding RequestRestDurationCommand}" CommandParameter="5"
+                                            Name="Rest5Button" />
+                                <arc:Button Content="10 分钟" Variant="{Binding Rest10Variant}" Tag="10"
+                                            Command="{Binding RequestRestDurationCommand}" CommandParameter="10"
+                                            Name="Rest10Button" />
+                                <arc:Button Content="15 分钟" Variant="{Binding Rest15Variant}" Tag="15"
+                                            Command="{Binding RequestRestDurationCommand}" CommandParameter="15"
+                                            Name="Rest15Button" />
+                            </StackPanel>
+                            <TextBlock Text="长按 3 秒可修改" Classes="muted" />
                         </StackPanel>
                         <TextBlock Grid.Row="1" Grid.Column="0" Text="关闭窗口时" Classes="muted" VerticalAlignment="Center" Margin="0,10,0,0" />
                         <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
@@ -94,5 +105,18 @@
 
             <TextBlock Grid.Row="5" Text="{Binding VersionText}" Classes="muted" Margin="0,8,0,16" />
         </Grid>
-    </ScrollViewer>
+        </ScrollViewer>
+
+        <!-- 修改休息时长的二次确认（长按 3 秒后才弹出） -->
+        <arc:Dialog IsOpen="{Binding ShowRestConfirm}" Title="{Binding RestConfirmTitle}"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="10" Margin="16">
+                <TextBlock Text="休息时间变长或变短都会影响下一局的节奏，确定要改吗？" Classes="muted" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                    <arc:Button Content="取消" Variant="Ghost" Command="{Binding CancelRestDurationCommand}" />
+                    <arc:Button Content="确定修改" Variant="Primary" Command="{Binding ConfirmRestDurationCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </arc:Dialog>
+    </Grid>
 </UserControl>

@@ -446,12 +446,12 @@ public sealed partial class GameViewModel : ViewModelBase
     private void ExitGame()
     {
         _aiCts?.Cancel();
-        // 已终局：结算面板上的「回首页」直接走复盘/休息流程，不能重复 Resign/Finish。
+        // 已终局：结算面板上的「回首页」也要经过休息判断，不能直接 ShowHome 绕过强制休息。
         if (_session.IsOver)
         {
             ShowResult = false;
             if (_finishedGameId != Guid.Empty) _main.ShowReview(_finishedGameId);
-            else _main.ShowHome();
+            else _main.ApplyRestDecision(notice: null);
             return;
         }
         if (_session.MoveCount >= 10) { _session.Resign(); Finish(); }
@@ -462,8 +462,8 @@ public sealed partial class GameViewModel : ViewModelBase
             try { _games.Delete(_session.Id); }
             catch (Exception ex) { AppLog.Error(ex, "删除未成局记录失败"); }
 
-            // 但仍要计入休息累计（1 局 + 实际在线时长），否则反复「开 9 手就退出」可以绕过休息提醒。
-            if (!_main.RecordAbandonedGame((int)_elapsed.Elapsed.TotalSeconds)) _main.ShowHome();
+            // 短局只累计在线时长、不计局数，也不消耗首局豁免；达到阈值则进休息页。
+            if (!_main.RecordAbandonedGame(_session.Id, (int)_elapsed.Elapsed.TotalSeconds)) _main.ShowHome();
         }
     }
 

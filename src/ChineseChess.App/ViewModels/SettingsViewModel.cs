@@ -25,6 +25,70 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] private string _saveHint = "改动会立刻保存";
     [ObservableProperty] private string _versionText = "";
 
+    // 休息时长（分钟）：5/10/15，长按 3 秒 + 二次确认后才写入。
+    [ObservableProperty] private int _restDurationMinutes = 10;
+    /// <summary>长按后待确认的时长（0 表示没有待确认项）。</summary>
+    [ObservableProperty] private int _pendingRestMinutes;
+    [ObservableProperty] private bool _showRestConfirm;
+
+    public string RestDurationText => $"每次休息 {RestDurationMinutes} 分钟";
+    public string RestConfirmTitle => $"确定把休息时间改成 {PendingRestMinutes} 分钟吗？";
+    public string Rest5Variant => RestDurationMinutes == 5 ? "Primary" : "Secondary";
+    public string Rest10Variant => RestDurationMinutes == 10 ? "Primary" : "Secondary";
+    public string Rest15Variant => RestDurationMinutes == 15 ? "Primary" : "Secondary";
+
+    partial void OnRestDurationMinutesChanged(int value)
+    {
+        OnPropertyChanged(nameof(RestDurationText));
+        OnPropertyChanged(nameof(Rest5Variant));
+        OnPropertyChanged(nameof(Rest10Variant));
+        OnPropertyChanged(nameof(Rest15Variant));
+    }
+
+    partial void OnPendingRestMinutesChanged(int value) => OnPropertyChanged(nameof(RestConfirmTitle));
+
+    /// <summary>长按满 3 秒后调用：只打开确认弹窗，不直接写库。</summary>
+    [RelayCommand]
+    private void RequestRestDuration(string? minutes)
+    {
+        if (!int.TryParse(minutes, out var value) || value is not (5 or 10 or 15)) return;
+        if (value == RestDurationMinutes) { Status = $"已经是 {value} 分钟了"; return; }
+        PendingRestMinutes = value;
+        ShowRestConfirm = true;
+    }
+
+    [RelayCommand]
+    private void ConfirmRestDuration()
+    {
+        ShowRestConfirm = false;
+        if (PendingRestMinutes is not (5 or 10 or 15)) return;
+
+        try
+        {
+            _settings.SetInt("rest_duration_minutes", PendingRestMinutes);
+            RestDurationMinutes = PendingRestMinutes;
+            _main.ReloadRestDuration();
+            Status = $"休息时间已改为 {PendingRestMinutes} 分钟";
+            SaveHint = "已保存";
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "休息时长保存失败");
+            Status = "没存下来，请稍后再试";
+        }
+        finally
+        {
+            PendingRestMinutes = 0;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelRestDuration()
+    {
+        ShowRestConfirm = false;
+        PendingRestMinutes = 0;
+    }
+
     public IReadOnlyList<string> SideOptions => ["red", "black", "random"];
 
     // 选中态用 Arc Button Variant 表达；Primary=选中，Secondary=未选中。
@@ -81,6 +145,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
             _autoDifficulty = settings.GetBool("auto_difficulty", true);
             _playerSide = settings.Get("player_side", "red");
             _closeBehaviorText = closeBehavior.CurrentLabel;
+
+            var minutes = settings.GetInt("rest_duration_minutes", 10);
+            _restDurationMinutes = minutes is (5 or 10 or 15) ? minutes : 10;
         }
         catch (Exception ex)
         {

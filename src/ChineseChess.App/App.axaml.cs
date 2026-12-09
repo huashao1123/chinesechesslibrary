@@ -156,8 +156,9 @@ public partial class App : Application
 
             try
             {
-                // 休息未结束：不渲染首页，直接进 S4。
-                if (RestGuard.IsResting) main.ShowRest();
+                // 先 Tick 一次：若剩余时间已归零（异常写盘等），IsResting 会被清掉，避免闪一下休息页。
+                var remaining = RestGuard.Tick();
+                if (remaining > 0) main.ShowRest();
                 else main.ShowHome();
             }
             catch (Exception ex)
@@ -167,6 +168,7 @@ public partial class App : Application
             desktop.Exit += (_, _) =>
             {
                 RestGuard.Checkpoint();
+                main.PersistSession();   // 刷新最后活动时间，保证秒开重启能续上累计
                 main.Dispose();
                 Tray?.Dispose();
                 Tray = null;

@@ -451,8 +451,24 @@ public sealed partial class ReviewViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand] private void GoRest() => _main.EndReview(_gameId, false, _main.LastGamePlayedSeconds);
-    [RelayCommand] private void SkipAll() => _main.EndReview(_gameId, true, _main.LastGamePlayedSeconds);
+    /// <summary>防抖：结束复盘只处理一次，避免重复点击重复结算/重复进休息。</summary>
+    private bool _ending;
+
+    [RelayCommand]
+    private void GoRest()
+    {
+        if (_ending) return;
+        _ending = true;
+        _main.EndReview(_gameId, false);
+    }
+
+    [RelayCommand]
+    private void SkipAll()
+    {
+        if (_ending) return;
+        _ending = true;
+        _main.EndReview(_gameId, true);
+    }
 
     public override void Dispose()
     {

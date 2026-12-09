@@ -36,7 +36,114 @@ public sealed partial class MainViewModel : ObservableObject
         _sound = new SoundService { Enabled = soundEnabled };
         _puzzles = new PuzzleRepository(db);
         _closeBehavior = new CloseBehaviorService(settings);
+
+        _session = new RestSessionCounter(RestAfterGames, RestAfterSeconds);
+        _sessionStore = new RestSessionStore(settings);
+        _restDurationSeconds = ReadRestDurationSeconds();
+        RestoreOrStartSession();
     }
+
+    // ============================================================
+    // 强制休息：一次连续使用内累计
+    // ============================================================
+
+    private readonly RestSessionCounter _session;
+    private readonly IRestSessionStore _sessionStore;
+    private int _restDurationSeconds;
+    /// <summary>已结算的对局 id，保证同一局只累计一次（幂等）。</summary>
+    private Guid? _lastSettledGameId;
+    /// <summary>已累计到阈值、等待复盘结束后进休息页。</summary>
+    private bool _pendingRest;
+
+    /// <summary>启动时恢复或重置本次使用的累计状态。</summary>
+    private void RestoreOrStartSession()
+    {
+        RestSessionState state;
+        try { state = _sessionStore.Load(); }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "休息会话状态读取失败，按新会话处理");
+            _session.Reset();
+            return;
+        }
+
+        if (RestSessionPolicy.ShouldStartNewSession(
+                state.LastActivityUtc, state.SessionDate, DateTime.Now, DateTime.UtcNow))
+        {
+            _session.Reset();
+        }
+        else
+        {
+            _session.Restore(state.Games, state.Seconds);
+        }
+    }
+
+    /// <summary>把当前累计状态落盘，并刷新最后活动时间。</summary>
+    public void PersistSession()
+    {
+        try
+        {
+            _sessionStore.Save(new RestSessionState(
+                _session.Games, _session.Seconds, DateTime.UtcNow, DateTime.Now.Date));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "休息会话状态落盘失败");
+        }
+    }
+
+    /// <summary>
+    /// 结算一局（对局结束即调用，不依赖复盘页是否打开）。同一 gameId 只结算一次。
+    /// <paramref name="completed"/> 为 true 才计局数并解除首局豁免；短局只累计时长。
+    /// </summary>
+    public void SettleGame(Guid gameId, int playedSeconds, bool completed)
+    {
+        if (_lastSettledGameId == gameId) return;
+        _lastSettledGameId = gameId;
+
+        if (completed)
+        {
+            _restGuard.MarkFirstGameDone();   // 只有真正打完一局才解除首局豁免
+            _pendingRest = _session.AddCompletedGame(playedSeconds);
+        }
+        else
+        {
+            _pendingRest = _session.AddAbandonedGame(playedSeconds);
+        }
+
+        PersistSession();
+    }
+
+    /// <summary>本次使用已累计的局数 / 秒数（供测试与 UI 只读展示）。</summary>
+    public int SessionGames => _session.Games;
+    public int SessionSeconds => _session.Seconds;
+
+    /// <summary>是否已累计到休息阈值、正等待复盘结束。</summary>
+    public bool PendingRest => _pendingRest;
+
+    /// <summary>休息守卫（只读，供 UI / 测试查询是否正在休息）。</summary>
+    public RestGuard RestGuard => _restGuard;
+
+    /// <summary>当前休息时长（分钟），供复盘页按钮等文案使用。</summary>
+    public int RestDurationMinutes => _restDurationSeconds / 60;
+
+    private int ReadRestDurationSeconds()
+    {
+        try
+        {
+            var minutes = _settings.GetInt("rest_duration_minutes", 10);
+            if (minutes is not (5 or 10 or 15)) minutes = 10;
+            return minutes * 60;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "休息时长读取失败，按 10 分钟");
+            return 10 * 60;
+        }
+    }
+
+    /// <summary>设置页修改休息时长后调用，使下一次休息立即生效。</summary>
+    public void ReloadRestDuration() => _restDurationSeconds = ReadRestDurationSeconds();
 
     /// <summary>当前对局累计在线秒数（由 GameViewModel 每 tick 上报，不含离开 / 挂机）。供休息阈值判定使用。</summary>
     private int _currentGamePlayedSeconds;
@@ -59,35 +166,27 @@ public sealed partial class MainViewModel : ObservableObject
     public AppStateMachine Machine { get; } = new();
 
     /// <summary>
-    /// 短局（&lt;10 手）中途退出也要计入休息累计，否则反复「开 9 手就退」可以永远绕过 10 局 / 45 分钟提醒。
+    /// 短局（&lt;10 手）中途退出：只累计时长、不计局数，也不消耗首局豁免。
     /// 返回 true 表示本次退出已触发休息页；调用方据此决定是否回首页。
     /// </summary>
-    public bool RecordAbandonedGame(int playedSeconds)
+    public bool RecordAbandonedGame(Guid gameId, int playedSeconds)
     {
         // 状态机先回 Idle，后续 ShowHome 里的 ResetToIdle 只是兜底。
         Machine.TryExitGame();
         State = Machine.Current;
 
-        if (_restGuard.IsFirstGameRestExempt)
-        {
-            _restGuard.MarkFirstGameDone();
-            return false;
-        }
+        SettleGame(gameId, playedSeconds, completed: false);
 
-        var games = _settings.GetInt("rest_session_games", 0) + 1;
-        var seconds = _settings.GetInt("rest_session_seconds", 0) + Math.Clamp(playedSeconds, 0, RestAfterSeconds);
-        if (games >= RestAfterGames || seconds >= RestAfterSeconds)
+        if (_pendingRest)
         {
-            _settings.SetInt("rest_session_games", 0);
-            _settings.SetInt("rest_session_seconds", 0);
-            _settings.SetInt("rest_seconds", RestDurationSeconds);
-            _restGuard.Start(RestDurationSeconds);
+            _pendingRest = false;
+            _session.Reset();
+            PersistSession();
+            _restGuard.Start(_restDurationSeconds);
             ShowRest();
             return true;
         }
 
-        _settings.SetInt("rest_session_games", games);
-        _settings.SetInt("rest_session_seconds", seconds);
         return false;
     }
     /// <summary>本次复盘结束后是否会因「首局免休息」而不进休息页（只读，供复盘页按钮文案使用）。</summary>
@@ -112,7 +211,7 @@ public sealed partial class MainViewModel : ObservableObject
             Machine.TransitionTo(AppState.Resting);
         }
         State = Machine.Current;
-        SetCurrent(new RestViewModel(this, _restGuard, _games, _settings, _content));
+        SetCurrent(new RestViewModel(this, _restGuard, _games, _content));
     }
 
     /// <summary>
@@ -176,20 +275,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     private const int RestAfterGames = 10;
     private const int RestAfterSeconds = 45 * 60;
-    private const int RestDurationSeconds = 10 * 60;
 
     /// <summary>
-    /// 本次复盘结束后是否会进入休息（供复盘页按钮文案使用），与 EndReview 同一套阈值口径。
-    /// 纯查询，不改状态。对局时长用 <see cref="GameViewModel"/> 上报的累计在线秒数，
-    /// 而不是 UtcNow - StartedAtUtc（后者会把中途离开、挂机的时间全算进去）。
+    /// 本次复盘结束后是否会进入休息（供复盘页按钮文案使用）。
+    /// 纯查询：结算已在 <see cref="SettleGame"/> 完成，这里只看是否已累计到阈值。
     /// </summary>
-    public bool WillRestAfterReview(Guid gameId, int playedSeconds)
-    {
-        if (_restGuard.IsFirstGameRestExempt) return false;
-        var games = _settings.GetInt("rest_session_games", 0) + 1;
-        var seconds = _settings.GetInt("rest_session_seconds", 0) + Math.Clamp(playedSeconds, 0, RestAfterSeconds);
-        return games >= RestAfterGames || seconds >= RestAfterSeconds;
-    }
+    public bool WillRestAfterReview(Guid gameId, int playedSeconds) => _pendingRest;
 
     /// <summary>
     /// 终局：只落库，不立刻跳页——让对局页先显示胜负结算遮罩。
@@ -216,6 +307,9 @@ public sealed partial class MainViewModel : ObservableObject
             AppLog.Error(ex, "终局落库失败");
             saved = false;
         }
+
+        // 对局一结束就结算休息累计，不依赖用户是否进复盘页。
+        SettleGame(record.Id, LastGamePlayedSeconds, completed: true);
         return record;
     }
 
@@ -227,13 +321,37 @@ public sealed partial class MainViewModel : ObservableObject
         State = Machine.Current;
 
         var record = _games.Load(gameId);
-        if (record is null) { ShowHome(); return; }
+        if (record is null)
+        {
+            // 复盘打不开也要按已结算的结果决定去向，不能直接回首页绕过休息。
+            ApplyRestDecision(notice: null);
+            return;
+        }
         // 复盘页按钮文案要用本局累计时长；LastGamePlayedSeconds 在 FinishGame 已锁定。
         SetCurrent(new ReviewViewModel(this, record, _games, _content));
     }
 
-    /// <summary>复盘结束（含跳过）→ 休息。</summary>
-    public void EndReview(Guid gameId, bool skipped, int playedSeconds = 0)
+    /// <summary>
+    /// 统一出口：按已结算的 <see cref="_pendingRest"/> 决定进休息页还是回首页。
+    /// 所有对局结束后的路径（复盘完成、复盘失败、直接回首页）都必须经过这里。
+    /// </summary>
+    public void ApplyRestDecision(string? notice)
+    {
+        if (_pendingRest)
+        {
+            _pendingRest = false;
+            _session.Reset();
+            PersistSession();
+            _restGuard.Start(_restDurationSeconds);
+            ShowRest();
+            return;
+        }
+
+        ShowHome(notice);
+    }
+
+    /// <summary>复盘结束（含跳过）→ 按已结算结果决定休息或回首页。</summary>
+    public void EndReview(Guid gameId, bool skipped)
     {
         if (skipped)
         {
@@ -255,41 +373,9 @@ public sealed partial class MainViewModel : ObservableObject
                 _settings.SetInt("difficulty", adjusted.LevelIndex);
         }
 
-        // 强制休息新规：上次休息后累计满 10 局，或累计游戏时长满 45 分钟 → 休息 10 分钟。
-        // 计数器在休息开始时清零，休息后重新累计。首局仍免休息。
-        var firstGameExempt = _restGuard.IsFirstGameRestExempt;
-        var games = _settings.GetInt("rest_session_games", 0);
-        var seconds = _settings.GetInt("rest_session_seconds", 0);
-
-        if (!firstGameExempt)
-        {
-            games++;
-            // 本局时长：用对局页实际上报的累计在线秒数（不含中途离开 / 挂机），
-            // 上限 45 分钟与阈值一致，防止异常值一次就触发休息。
-            seconds += Math.Clamp(playedSeconds, 0, RestAfterSeconds);
-        }
-
-        var needRest = !firstGameExempt && (games >= RestAfterGames || seconds >= RestAfterSeconds);
-
-        if (needRest)
-        {
-            // 开始休息即清零计数，休息结束后重新累计。
-            _settings.SetInt("rest_session_games", 0);
-            _settings.SetInt("rest_session_seconds", 0);
-            _settings.SetInt("rest_seconds", RestDurationSeconds);
-            _restGuard.Start(RestDurationSeconds);
-            ShowRest();
-        }
-        else
-        {
-            if (firstGameExempt) _restGuard.MarkFirstGameDone();   // 首局免休息，但要解除豁免
-            _settings.SetInt("rest_session_games", games);
-            _settings.SetInt("rest_session_seconds", seconds);
-            var notice = firstGameExempt
-                ? "第一局辛苦啦！攒够 10 局或玩满 45 分钟，我们会提醒你歇 10 分钟。"
-                : null;
-            ShowHome(notice);
-        }
+        // 强制休息：结算已在 FinishGame/SettleGame 完成，这里只按结果决定去向。
+        // 首局免休息：SettleGame 里只在真正完成一局时才解除豁免，因此首局不会累计到阈值。
+        ApplyRestDecision(notice: null);
     }
 
     public void ShowSettings()

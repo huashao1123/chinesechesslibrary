@@ -41,7 +41,8 @@ dotnet run --project tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release -- --
 - 棋盘：`sbyte[90]`，`index = row*9 + col`；**row 0 是黑方底线，row 9 是红方底线**；符号即颜色（正红负黑），绝对值即棋种。
 - 走子用 `MakeMove/UnmakeMove` 原地回退，**不克隆棋盘**——这是 perft 性能的前提，别为了“代码干净”改成克隆。
 - 困毙与将死在中国象棋里都判负，搜索里 `moves.Count == 0` 一律按输处理。测试断言“请将死”会失败。
-- 强制休息：累计 10 局或 45 分钟 → 休息 10 分钟。
+- 强制休息：**一次连续使用**（离开 ≤30 分钟且同一自然日）内累计 10 局或 45 分钟 → 休息 10 分钟。
+  休息时长可在设置页改 5/10/15 分钟（长按 3 秒 + 二次确认）。不足 10 手的短局只累计时长、不计局数，也不消耗首局豁免。
 - 从数据库加载棋谱时，`MoveRecord.Mover` 必须用 `ply % 2 == 0 ? Side.Red : Side.Black` 推导（当前所有对局红先）。
   **绝不能写 `(Side)(ply % 2)`**：`Side` 是 Red=1/Black=-1/None=0，偶数手会变成 None、黑方永不出现，
   复盘会把 AI 的着法当成玩家的、执黑玩家关键点恒为 0。

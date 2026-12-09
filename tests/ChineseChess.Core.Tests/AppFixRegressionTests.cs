@@ -221,6 +221,54 @@ public sealed class AppFixRegressionTests
         }
     }
 
+    // ============================================================
+    // 强制休息：会话累计（SettleGame）
+    // ============================================================
+
+    [TestMethod]
+    public void SettleGame_SameGameTwice_CountsOnce()
+    {
+        var main = CreateMain();
+        var id = Guid.NewGuid();
+
+        main.SettleGame(id, 120, completed: true);
+        main.SettleGame(id, 120, completed: true);   // 幂等
+
+        Assert.AreEqual(1, main.SessionGames, "同一局重复结算只能计一次");
+        Assert.AreEqual(120, main.SessionSeconds);
+    }
+
+    [TestMethod]
+    public void SettleGame_AbandonedGame_DoesNotCountAsGameNorConsumeExemption()
+    {
+        var main = CreateMain();
+        Assert.IsTrue(main.FirstGameRestExempt, "初始应处于首局豁免");
+
+        main.SettleGame(Guid.NewGuid(), 60, completed: false);
+
+        Assert.AreEqual(0, main.SessionGames, "短局不计局数");
+        Assert.AreEqual(60, main.SessionSeconds, "短局仍累计时长");
+        Assert.IsTrue(main.FirstGameRestExempt, "短局不应消耗首局豁免");
+    }
+
+    [TestMethod]
+    public void SettleGame_TenCompletedGames_TriggersRestAfterReview()
+    {
+        var main = CreateMain();
+        main.SettleGame(Guid.NewGuid(), 0, completed: true);   // 首局：解除豁免
+
+        for (var i = 0; i < 9; i++)
+            main.SettleGame(Guid.NewGuid(), 0, completed: true);
+
+        Assert.IsTrue(main.PendingRest, "累计 10 局应进入待休息状态");
+        Assert.IsTrue(main.WillRestAfterReview(Guid.NewGuid(), 0));
+
+        main.EndReview(Guid.NewGuid(), skipped: false);
+
+        Assert.IsTrue(main.RestGuard.IsResting, "复盘结束后应进入休息");
+        Assert.AreEqual(0, main.SessionGames, "进入休息后会话计数应清零");
+    }
+
     private static MainViewModel CreateMain()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"cc-appfix-{Guid.NewGuid():N}.db");
