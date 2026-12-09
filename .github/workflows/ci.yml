@@ -26,5 +26,10 @@ jobs:
       - name: Test
         run: dotnet test ChineseChess.slnx -c Release --no-build --logger "console;verbosity=normal"
 
+      # PuzzleVerifier 不在 ChineseChess.slnx 内，上面的 build 不会构建它；
+      # 若这里用 --no-build 会找不到 exe。先单独还原并构建（它没有 lock 文件，不能走 locked-mode）。
+      - name: Restore and build puzzle verifier
+        run: dotnet build tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release -warnaserror
+
       - name: Verify built-in puzzles
         run: dotnet run --project tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release --no-build -- puzzles/builtin.json
