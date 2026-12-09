@@ -96,25 +96,33 @@ public sealed class EngineTests
 
     /// <summary>
     /// 回归 H-1：静态搜索曾跨层复用同一份 captures 列表，递归返回后父层会用子局面的着法在父局面上走子，
-    /// 导致搜索分数被污染。下面两个中残局在修复前会得到明显偏低的分数（见注释），修复后恢复正常。
+    /// 导致搜索分数被污染。
     /// <para>
-    /// 对照组实测：修复前「仕相残局」g7g3 只得 3689、初始局面 b7b0 只得 28；
-    /// 修复后分别为 3706 与 19（着法也改为 b7c7）。断言用修复后的稳定值。
+    /// 必须用「固定深度、无时间限制」的档位（TimeLimitMs=0），否则 CI 机器较慢时会在更浅的深度超时，
+    /// 分数随深度变化（实测局面 1：深度 5 得 787、深度 6 得 1192），测试就会因机器性能而偶发失败。
     /// </para>
     /// </summary>
     [TestMethod]
     [Timeout(180_000)]
     public void Search_QuiescenceBuffersArePerDepth_ScoresAreNotCorrupted()
     {
-        // 局面 1：黑方双马贴脸，红方双车；修复前分数被压到 787，修复后约 1192。
+        // 固定深度 6、无时限：结果只取决于搜索算法，与机器速度无关。
+        var fixedDepth = new AiLevel("test-fixed", MaxDepth: 6, Noise: 0,
+            BlunderRate: 0, MinBlunderLoss: 0, MaxBlunderLoss: 0, TimeLimitMs: 0);
+
+        // 局面 1：黑方双马贴脸，红方双车。
         var b1 = Fen.Parse("4k4/4a4/9/9/9/2n1n4/9/9/2R1R4/4K4 w - - 0 1");
-        var r1 = new Search(seed: 3).FindBestMove(b1, Side.Red, AiLevel.Master);
+        var r1 = new Search(seed: 3).FindBestMove(b1, Side.Red, fixedDepth);
+        Assert.IsFalse(r1.TimedOut, "固定深度不应超时");
+        Assert.AreEqual(6, r1.Depth, "应完整搜到深度 6，否则分数不可比");
         Assert.AreEqual("e9f9", r1.BestMove.ToString());
-        Assert.IsTrue(r1.Score > 1000, $"修复后该局面红方应明显占优，实际 {r1.Score}（修复前约为 787）");
+        Assert.IsTrue(r1.Score > 1000, $"修复后该局面红方应明显占优，实际 {r1.Score}");
 
         // 局面 2：仕相全的中局，静态搜索需要延伸多手吃子链。
         var b2 = Fen.Parse("2bak4/9/2n1b4/p1p1p1p1p/9/9/P1P1P1P1P/1C2B1C1P/9/RNBAKABNR w - - 0 1");
-        var r2 = new Search(seed: 3).FindBestMove(b2, Side.Red, AiLevel.Master);
+        var r2 = new Search(seed: 3).FindBestMove(b2, Side.Red, fixedDepth);
+        Assert.IsFalse(r2.TimedOut, "固定深度不应超时");
+        Assert.AreEqual(6, r2.Depth, "应完整搜到深度 6，否则分数不可比");
         Assert.AreEqual("g7g3", r2.BestMove.ToString());
         Assert.IsTrue(r2.Score > 3700, $"修复后分数应高于修复前的 3689，实际 {r2.Score}");
     }

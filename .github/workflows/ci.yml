@@ -24,7 +24,7 @@ jobs:
         run: dotnet build ChineseChess.slnx -c Release --no-restore -warnaserror
 
       - name: Test
-        run: dotnet test ChineseChess.slnx -c Release --no-build
+        run: dotnet test ChineseChess.slnx -c Release --no-build --logger "console;verbosity=normal"
 
       - name: Verify built-in puzzles
         run: dotnet run --project tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release --no-build -- puzzles/builtin.json
