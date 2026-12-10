@@ -54,6 +54,19 @@ dotnet run --project tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release -- --
 
 `tools/PuzzleVerifier` **不在 `ChineseChess.slnx` 里**，必须单独 `dotnet run`。
 
+### 发布打包
+
+```powershell
+# 生成 portable zip + MSI 安装包，产物在 dist/
+powershell -ExecutionPolicy Bypass -File tools/package.ps1 -Version 1.1.0
+```
+
+产物：
+- `dist/ChineseChess-1.1.0-portable-win-x64.zip`：解压即用，自包含单文件 exe（约 46 MB）。
+- `dist/ChineseChess-1.1.0-win-x64.msi`：per-user 安装（无需管理员），开始菜单 + 可选桌面快捷方式。
+
+打 `v*` 标签并推送时，`.github/workflows/release.yml` 会自动构建两个产物并挂到 GitHub Release。
+
 ## 4. 目录结构
 
 ```

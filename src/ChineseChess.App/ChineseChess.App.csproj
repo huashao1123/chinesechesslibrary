@@ -7,7 +7,25 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- 版本号单一来源：设置页 / 首页都从程序集读，不要在 UI 里写死。 -->
     <Version>1.1.0</Version>
-    <ApplicationIcon>Assets\tray.ico</ApplicationIcon>
+    <!-- 多尺寸图标（16~256），exe / 安装包 / 任务栏都用它；tray.ico 仍供托盘使用。 -->
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+
+    <!-- 发布配置：Windows x64、自包含、单文件。
+         IncludeNativeLibrariesForSelfExtract 让 Avalonia 原生库随单文件一起解压。 -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- 发布包不带调试符号：SkiaSharp/HarfBuzz 的 PDB 有 100MB+，用户用不到。 -->
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+
+    <!-- 产品信息，显示在文件属性与安装包中。 -->
+    <Product>象棋小馆</Product>
+    <AssemblyTitle>象棋小馆</AssemblyTitle>
+    <Company>象棋小馆</Company>
+    <Description>离线少儿中国象棋人机对弈客户端</Description>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">

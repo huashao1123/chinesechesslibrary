@@ -1,0 +1,78 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（不含 v，例如 1.1.0）'
+        required: true
+        default: '1.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ github.event.inputs.version }}' }
+               else { '${{ github.ref_name }}'.TrimStart('v') }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Restore (locked)
+        run: dotnet restore ChineseChess.slnx --locked-mode
+
+      - name: Build (warnings as errors)
+        run: dotnet build ChineseChess.slnx -c Release --no-restore -warnaserror
+
+      - name: Test
+        run: dotnet test ChineseChess.slnx -c Release --no-build --logger "console;verbosity=normal"
+
+      # PuzzleVerifier 不在 slnx 内，需单独还原构建
+      - name: Verify built-in puzzles
+        run: |
+          dotnet build tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release -warnaserror
+          dotnet run --project tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release --no-build -- puzzles/builtin.json
+
+      - name: Publish portable zip
+        shell: pwsh
+        run: |
+          dotnet publish src/ChineseChess.App/ChineseChess.App.csproj -c Release -o publish/win-x64 -p:Version=${{ steps.ver.outputs.version }}
+          Get-ChildItem publish/win-x64 -Filter *.pdb | Remove-Item -Force
+          New-Item -ItemType Directory -Path dist | Out-Null
+          Compress-Archive -Path publish/win-x64/* -DestinationPath "dist/ChineseChess-${{ steps.ver.outputs.version }}-portable-win-x64.zip"
+
+      - name: Build MSI installer
+        shell: pwsh
+        run: |
+          dotnet build installer/ChineseChess.Installer.wixproj -c Release `
+            -p:ProductVersion=${{ steps.ver.outputs.version }} `
+            -p:PublishDir="${{ github.workspace }}\publish\win-x64"
+          Copy-Item installer/bin/Release/ChineseChess.Installer.msi `
+            "dist/ChineseChess-${{ steps.ver.outputs.version }}-win-x64.msi"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-packages
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

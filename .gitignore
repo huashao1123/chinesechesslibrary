@@ -28,6 +28,9 @@ publish/
 # 只忽略打包目录里的 .app 包；裸写 *.app 会连 src/ChineseChess.App 源码目录一起忽略掉
 publish/**/*.app
 *.msi
+*.wixpdb
+# 发布打包产物（zip / msi 由 tools/package.ps1 生成）
+dist/
 
 # AI assistant local state
 .workbuddy-ai/

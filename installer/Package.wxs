@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <!--
+    象棋小馆 安装包（per-user，无需管理员权限）。
+    - 安装到 %LocalAppData%\Programs\ChineseChess
+    - 创建开始菜单与可选桌面快捷方式
+    - 卸载不删除用户数据（%LocalAppData%\ChineseChess 下的棋谱/题库）
+  -->
+  <Package Name="象棋小馆"
+           Manufacturer="象棋小馆"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="8F3C1D2A-5B47-4E96-9A21-7C0D4B6E8F13"
+           Scope="perUser"
+           Compressed="yes"
+           Codepage="936"
+           Language="2052">
+
+    <MajorUpgrade DowngradeErrorMessage="已经安装了更新的版本，请先卸载它。" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- 本地化：简体中文 -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="ChineseChess" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuFolder" Name="象棋小馆" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="Main" Title="象棋小馆" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <!--
+      per-user 安装（%LocalAppData%）时，ICE38/ICE64 要求每个组件用 HKCU 注册表做 KeyPath，
+      并在卸载时清理自建目录。主程序 exe 组件单独声明，其余文件用 Files 批量纳入。
+    -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="MainExecutable" Guid="A1B2C3D4-3333-4A2B-9C3D-5E6F70819201">
+        <File Id="ChineseChessAppExe" Source="$(var.PublishDir)\ChineseChess.App.exe" />
+        <RegistryValue Root="HKCU" Key="Software\ChineseChess" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <Component Id="StartMenuShortcut" Directory="AppMenuFolder" Guid="A1B2C3D4-1111-4A2B-9C3D-5E6F70819201">
+      <Shortcut Id="StartMenu" Name="象棋小馆"
+                Target="[INSTALLFOLDER]ChineseChess.App.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Description="离线少儿中国象棋" />
+      <RemoveFolder Id="RemoveAppMenuFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\ChineseChess" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Component Id="DesktopShortcut" Directory="DesktopFolder" Guid="A1B2C3D4-2222-4A2B-9C3D-5E6F70819201">
+      <Shortcut Id="Desktop" Name="象棋小馆"
+                Target="[INSTALLFOLDER]ChineseChess.App.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Description="离线少儿中国象棋" />
+      <RegistryValue Root="HKCU" Key="Software\ChineseChess" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Fragment>
+
+</Wix>
