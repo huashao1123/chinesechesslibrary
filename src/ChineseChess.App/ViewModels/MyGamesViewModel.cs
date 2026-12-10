@@ -19,6 +19,15 @@ public sealed partial class MyGamesViewModel : ViewModelBase
 
     [ObservableProperty] private IReadOnlyList<GameLine> _gameLines = [];
     [ObservableProperty] private string _summary = "";
+    // 成长总结（第二期）：趋势 + 能力，全部可绑定。儿童语气：说「赢了几盘」，不写胜率 xx%。
+    [ObservableProperty] private bool _hasGrowth;
+    [ObservableProperty] private string _growthHeadline = "";
+    [ObservableProperty] private string _abilityLine = "";
+    /// <summary>趋势条形：每局一条，赢=绿 输=红 和=灰；宽度按该局失误数相对最大值缩放。</summary>
+    [ObservableProperty] private IReadOnlyList<TrendBar> _trendBars = [];
+    /// <summary>能力条形：最常犯的错 Top3。</summary>
+    [ObservableProperty] private IReadOnlyList<AbilityBar> _abilityBars = [];
+    [ObservableProperty] private string _undoLine = "";
     [ObservableProperty] private string _hint = "";
     /// <summary>绑定 IsVisible 必须是 bool，不能把 int（字符串长度）直接绑上去。</summary>
     public bool HasSummary => !string.IsNullOrEmpty(Summary);
@@ -87,18 +96,104 @@ public sealed partial class MyGamesViewModel : ViewModelBase
         UpdateHint();
     }
 
-    /// <summary>最近 10 盘的成长总结；与筛选、分页无关，只在进页面时算一次。</summary>
+    /// <summary>
+    /// 成长总结 6 维度：趋势（胜负 / 失误数 / 时长）+ 能力（最常犯的错 / 悔棋原因 / 复盘修正率）。
+    /// 与筛选、分页无关，只在进页面时算一次。累计 ≥10 局才显示，与产品方案 §5.6.3 一致。
+    /// </summary>
     private void LoadSummary()
     {
-        var recent = _games.ListGames(0, 10);
-        if (recent.Count >= 10)
-            Summary = $"最近 10 盘：赢 {recent.Count(g => g.Result == 1)} 输 {recent.Count(g => g.Result == 2)} 和 {recent.Count(g => g.Result == 3)}。";
+        try
+        {
+            var growth = _games.Growth(10);
+            var recent = _games.ListGames(0, 10);
+            if (recent.Count < 10)
+            {
+                HasGrowth = false;
+                Summary = "";
+                return;
+            }
+
+            HasGrowth = true;
+            Summary = $"最近 10 盘：赢 {growth.Wins} 输 {growth.Losses} 和 {growth.Draws}。";
+            GrowthHeadline = growth.Wins >= growth.Losses
+                ? $"最近下了 10 盘，赢了 {growth.Wins} 盘，真棒"
+                : $"最近下了 10 盘，赢了 {growth.Wins} 盘，再练练就更稳了";
+
+            // 趋势：按时间正序（旧 → 新），和「最近 10 盘」的直觉一致。
+            var ordered = growth.Trend.OrderBy(t => t.Index).ToArray();
+            var maxBlunders = ordered.Length == 0 ? 0 : Math.Max(1, ordered.Max(t => t.Blunders));
+            TrendBars = ordered.Select(t => new TrendBar(
+                t.Index, t.Result, t.Blunders,
+                $"{ResultText(t.Result)} · {t.Blunders} 次失误 · {DurationText(t.Seconds)}",
+                TrendBar.HeightOf(t.Blunders, maxBlunders))).ToArray();
+
+            // 能力：最常犯的错 Top3。
+            var top = growth.TopErrors.Take(3).ToArray();
+            var maxCount = top.Length == 0 ? 1 : Math.Max(1, top.Max(e => e.Count));
+            AbilityBars = top.Select(e => new AbilityBar(ErrorLabel(e.ErrorType), e.Count, AbilityBar.WidthOf(e.Count, maxCount))).ToArray();
+            AbilityLine = top.Length == 0
+                ? "复盘没发现明显的失误"
+                : $"你最常犯的错是「{ErrorLabel(top[0].ErrorType)}」（{top[0].Count} 次）";
+
+            UndoLine = growth.UndoReasons.Count == 0
+                ? "这 10 盘没有悔棋"
+                : "悔棋原因：" + string.Join("、", growth.UndoReasons.Select(u => $"{UndoLabel(u.Reason)} {u.Count} 次"));
+
+            if (growth.TotalPoints > 0)
+                AbilityLine += $"。复盘里改对了 {growth.CorrectedPercent}%";
+        }
+        catch (Exception ex)
+        {
+            // 成长总结是锦上添花，读不出来不能影响棋谱列表。
+            AppLog.Error(ex, "成长总结读取失败");
+            HasGrowth = false;
+            Summary = "";
+            TrendBars = [];
+            AbilityBars = [];
+        }
+    }
+
+    private static string ErrorLabel(string type) => type switch
+    {
+        "HangPiece" => "子被吃了",
+        "MissMate" => "没看到他要将军",
+        "MissCapture" => "该吃没吃",
+        _ => "走亏了"
+    };
+
+    private static string UndoLabel(string reason) => reason switch
+    {
+        "oversight" => "看漏了",
+        "miscalc" => "算错了",
+        "misclick" => "点错了",
+        _ => reason
+    };
+
+    private static string DurationText(int seconds)
+    {
+        if (seconds <= 0) return "用时不详";
+        return seconds >= 3600 ? $"{seconds / 3600} 小时 {seconds % 3600 / 60} 分" : $"{seconds / 60} 分 {seconds % 60} 秒";
     }
 
     private void UpdateHint()
     {
         if (HasError || TotalCount > 0) { Hint = ""; return; }
         Hint = FilterIndex is 1 or 2 or 3 ? "这个筛选下还没有棋谱。" : "还没有棋谱。下一盘，这里就有记录了。";
+    }
+
+    /// <summary>成长总结趋势条的一格。Result：1 赢 2 输 3 和 0 没下完。</summary>
+    public sealed record TrendBar(int Index, int Result, int Blunders, string Label, double BarHeight)
+    {
+        /// <summary>条形下方的小序号（旧 → 新：1–10）。</summary>
+        public string IndexText => (Index + 1).ToString();
+        /// <summary>6–36 px：0 次失误也给 6px 底座，否则看不出这一盘存在。</summary>
+        public static double HeightOf(int blunders, int max) => max <= 0 ? 6 : 6 + 30.0 * blunders / max;
+    }
+    /// <summary>能力条的一格：错误类型 + 次数 + 相对宽度（0–100）。</summary>
+    public sealed record AbilityBar(string Label, int Count, double BarWidth)
+    {
+        public string CountText => $"{Count} 次";
+        public static double WidthOf(int count, int max, double full = 220) => max <= 0 ? 0 : Math.Max(8, full * count / max);
     }
 
     /// <summary>一行摘要。result=0 是没下完的对局，原实现会把它显示成「和」。</summary>

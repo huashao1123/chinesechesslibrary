@@ -37,6 +37,15 @@ public sealed class BoardView : Control
     public static readonly StyledProperty<Action<int>?> CellClickedProperty =
         AvaloniaProperty.Register<BoardView, Action<int>?>(nameof(CellClicked));
 
+    /// <summary>拖拽落子回调（起点, 终点）。只在 <see cref="AllowDrag"/> 为 true 时触发。
+    /// 用元组而不是两个参数：Avalonia 编译绑定要求回调方法只能有 0 或 1 个参数。</summary>
+    public static readonly StyledProperty<Action<(int From, int To)>?> DragDroppedProperty =
+        AvaloniaProperty.Register<BoardView, Action<(int From, int To)>?>(nameof(DragDropped));
+
+    /// <summary>是否允许按住拖动（推演模式用）。真实对局保持点选，不开拖拽。</summary>
+    public static readonly StyledProperty<bool> AllowDragProperty =
+        AvaloniaProperty.Register<BoardView, bool>(nameof(AllowDrag));
+
     public BoardRenderState? State
     {
         get => GetValue(StateProperty);
@@ -48,6 +57,27 @@ public sealed class BoardView : Control
         get => GetValue(CellClickedProperty);
         set => SetValue(CellClickedProperty, value);
     }
+
+    public Action<(int From, int To)>? DragDropped
+    {
+        get => GetValue(DragDroppedProperty);
+        set => SetValue(DragDroppedProperty, value);
+    }
+
+    public bool AllowDrag
+    {
+        get => GetValue(AllowDragProperty);
+        set => SetValue(AllowDragProperty, value);
+    }
+
+    // 拖拽状态：按下时的格与像素位置；位移超过阈值才算拖拽，否则松手仍按点击处理。
+    private int _pressIndex = -1;
+    private Point _pressPoint;
+    private bool _dragging;
+    private int _dragTarget = -1;
+
+    /// <summary>拖拽阈值（像素）：小于它视为点击，避免手抖把点选变成拖拽。</summary>
+    private const double DragThreshold = 6;
 
     // State 变化必须触发 Render()，否则走子/悔棋/复盘高亮后棋盘图像静止不动。
     // ActualThemeVariant 也要触发：深色 / 浅色切换后棋盘配色必须立刻跟随。
@@ -85,8 +115,20 @@ public sealed class BoardView : Control
         var pieceBg = new SolidColorBrush(palette.PieceBackground);
         var checkOverlay = new SolidColorBrush(palette.CheckOverlay);
 
-        // 1. 棋盘底
-        context.FillRectangle(mutedBrush, new Rect(OriginX - size * 0.5, OriginY - size * 0.5, size * 9, size * 10));
+        var state = State;
+        if (state is null) return;
+
+        // 1. 棋盘底。推演模式用醒目的浅蓝底 + 外框，和真实对局一眼区分。
+        var boardBrush = state.IsTrialMode
+            ? new SolidColorBrush(Color.Parse("#DCEBF7"))
+            : mutedBrush;
+        context.FillRectangle(boardBrush, new Rect(OriginX - size * 0.5, OriginY - size * 0.5, size * 9, size * 10));
+        if (state.IsTrialMode)
+        {
+            // 外边框：提示「现在是在试走」。
+            context.DrawRectangle(null, new Pen(accentBrush, 3),
+                new Rect(OriginX - size * 0.5 + 1.5, OriginY - size * 0.5 + 1.5, size * 9 - 3, size * 10 - 3));
+        }
 
         // 2. 格线
         var pen = new Pen(gridBrush, 1);
@@ -117,15 +159,19 @@ public sealed class BoardView : Control
         DrawCenteredText(context, "楚  河", new Point(OriginX + 2 * size, OriginY + 4.5 * size), size * 0.5, textBrush, riverType);
         DrawCenteredText(context, "汉  界", new Point(OriginX + 6 * size, OriginY + 4.5 * size), size * 0.5, textBrush, riverType);
 
-        var state = State;
-        if (state is null) return;
-
         // 3. 高亮层：选中 / 合法点 / 上一步 / 将军 / 复盘三层
         if (state.LastMove is { } last)
         {
             // 刚走过的棋子：起点灰色、终点醒目橙色，让「对方走了哪一步」一眼可见。
             DrawSquare(context, last.From, size, new Pen(lastMoveFromBrush, 2));
             DrawSquare(context, last.To, size, new Pen(lastMoveToBrush, 3));
+        }
+        // 推演模式：最近一手试走用虚线框，和真实对局的实线 LastMove 区分。
+        if (state.IsTrialMode && state.TrialLastMove is { } trial)
+        {
+            var p = Position(trial.To, size);
+            context.DrawRectangle(null, new Pen(lastMoveToBrush, 2, DashStyle.Dash),
+                new Rect(p.X - size * 0.45, p.Y - size * 0.45, size * 0.9, size * 0.9));
         }
         // 提示着法的方框画在高亮层；圆环在棋子之后叠加（见下方），避免被棋子盖住。
         if (state.HintMove is { } hint)
@@ -137,6 +183,13 @@ public sealed class BoardView : Control
             if (t < 0 || t >= state.Cells.Length || state.Cells[t] != 0) continue;
             var pos = Position(t, size);
             context.DrawEllipse(accentBrush, null, pos, size * 0.13, size * 0.13);
+        }
+        // 拖拽中的目标格：半透明高亮，松手前就能看到会落到哪。
+        if (_dragging && _dragTarget >= 0)
+        {
+            var dp = Position(_dragTarget, size);
+            context.FillRectangle(new SolidColorBrush(Color.Parse("#551976D2")),
+                new Rect(dp.X - size * 0.45, dp.Y - size * 0.45, size * 0.9, size * 0.9));
         }
         foreach (var s in state.ThreatSquares) DrawSquare(context, s, size, new Pen(lastMoveToBrush, 2));
         foreach (var s in state.SuggestedSquares) DrawEllipseOutline(context, s, size, hintBrush);
@@ -209,20 +262,81 @@ public sealed class BoardView : Control
         ctx.DrawEllipse(null, new Pen(brush, 2), p, size * 0.43, size * 0.43);
     }
 
+    /// <summary>把像素坐标换算成棋盘格下标；不在棋盘上返回 -1。</summary>
+    private int IndexAt(Point pos, double size)
+    {
+        if (size <= 0) return -1;
+        var col = (int)Math.Round((pos.X - OriginX) / size);
+        var row = (int)Math.Round((pos.Y - OriginY) / size);
+        if (!Board.InBoard(row, col)) return -1;
+        if (Math.Abs(pos.X - (OriginX + col * size)) > size * 0.5 ||
+            Math.Abs(pos.Y - (OriginY + row * size)) > size * 0.5) return -1;
+        return Board.Index(row, col);
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
         if (State is not { IsInteractive: true }) return;
         var pos = e.GetPosition(this);
-        var size = CellSize;
-        if (size <= 0) return;
-        var col = (int)Math.Round((pos.X - OriginX) / size);
-        var row = (int)Math.Round((pos.Y - OriginY) / size);
-        if (!Board.InBoard(row, col)) return;
-        var index = Board.Index(row, col);
-        if (Math.Abs(pos.X - (OriginX + col * size)) > size * 0.5 ||
-            Math.Abs(pos.Y - (OriginY + row * size)) > size * 0.5) return;
+        var index = IndexAt(pos, CellSize);
+        if (index < 0) return;
+
+        if (AllowDrag)
+        {
+            // 拖拽模式：先记录按下位置，是否构成拖拽由后续位移决定。
+            _pressIndex = index;
+            _pressPoint = pos;
+            _dragging = false;
+            _dragTarget = -1;
+            e.Handled = true;
+            return;
+        }
+
         CellClicked?.Invoke(index);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (!AllowDrag || _pressIndex < 0 || State is not { IsInteractive: true }) return;
+        var pos = e.GetPosition(this);
+        if (!_dragging)
+        {
+            var dx = pos.X - _pressPoint.X;
+            var dy = pos.Y - _pressPoint.Y;
+            if (dx * dx + dy * dy < DragThreshold * DragThreshold) return;
+            _dragging = true;
+        }
+        var target = IndexAt(pos, CellSize);
+        if (target != _dragTarget)
+        {
+            _dragTarget = target;
+            InvalidateVisual();
+        }
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (!AllowDrag || _pressIndex < 0) return;
+        var from = _pressIndex;
+        var wasDragging = _dragging;
+        var to = _dragTarget >= 0 ? _dragTarget : IndexAt(e.GetPosition(this), CellSize);
+        _pressIndex = -1;
+        _dragging = false;
+        _dragTarget = -1;
+        InvalidateVisual();
+
+        if (wasDragging && to >= 0)
+        {
+            DragDropped?.Invoke((from, to));
+            e.Handled = true;
+            return;
+        }
+        // 没拖起来（只是点了一下）：仍按点击处理，选中 / 落子逻辑与真实对局一致。
+        if (State is { IsInteractive: true }) CellClicked?.Invoke(from);
         e.Handled = true;
     }
 }

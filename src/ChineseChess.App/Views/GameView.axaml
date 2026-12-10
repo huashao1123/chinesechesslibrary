@@ -16,7 +16,9 @@
                              VerticalAlignment="Center">
                         <views:BoardView Width="640" Height="720"
                                          State="{Binding Board}"
-                                         CellClicked="{Binding OnCellClicked}" />
+                                         CellClicked="{Binding OnCellClicked}"
+                                         AllowDrag="{Binding IsTrialMode}"
+                                         DragDropped="{Binding OnDragDropped}" />
                     </Viewbox>
                 </Border>
 
@@ -68,6 +70,15 @@
                                 <arc:ProgressRing IsIndeterminate="True" Width="22" Height="22" />
                                 <TextBlock Text="正在想棋…" Classes="muted" VerticalAlignment="Center" />
                             </StackPanel>
+                            <!-- 推演状态条：醒目底色 + 剩余步数 -->
+                            <Border IsVisible="{Binding IsTrialMode}" CornerRadius="8" Padding="10,6" Margin="0,4,0,0"
+                                    Background="{arc:ArcDesignTokenResource AccentSubtle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="推演中" FontWeight="Bold"
+                                               Foreground="{arc:ArcDesignTokenResource Accent}" />
+                                    <TextBlock Text="{Binding TrialStatus}" Classes="muted" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
                         <!-- 非法走子提示：面板内一行字，不弹窗 -->
@@ -108,13 +119,31 @@
 
                         <Separator Margin="0,4" />
 
+                        <!-- 推演：按住拖动试走，松手不落子 -->
+                        <Border Classes="softCard" Padding="10" IsVisible="{Binding !IsTrialMode}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="算不清？先试试看" Classes="muted" />
+                                <arc:Button Content="开始推演（试走 3 步）" Command="{Binding EnterTrialCommand}"
+                                            Variant="Secondary" HorizontalAlignment="Stretch" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel IsVisible="{Binding IsTrialMode}" Spacing="6">
+                            <Grid ColumnDefinitions="*,*">
+                                <arc:Button Grid.Column="0" Content="撤销一步" Command="{Binding UndoTrialStepCommand}"
+                                            Variant="Secondary" HorizontalAlignment="Stretch" Margin="0,0,3,0" />
+                                <arc:Button Grid.Column="1" Content="退出推演" Command="{Binding ExitTrialCommand}"
+                                            Variant="Primary" HorizontalAlignment="Stretch" Margin="3,0,0,0" />
+                            </Grid>
+                            <TextBlock Text="试走的棋不会算数" Classes="muted" HorizontalAlignment="Center" />
+                        </StackPanel>
+
                         <!-- 主要操作 -->
                         <arc:Button Content="{Binding HintRemaining, StringFormat='提示（剩 {0} 次）'}"
-                                    IsEnabled="{Binding CanHint}"
+                                    IsEnabled="{Binding CanHintReal}"
                                     Command="{Binding GiveHintCommand}"
                                     Variant="Primary" HorizontalAlignment="Stretch" />
                         <arc:Button Content="{Binding UndoRemaining, StringFormat='悔棋（剩 {0}）'}"
-                                    IsVisible="{Binding CanUndo}"
+                                    IsVisible="{Binding CanUndoReal}"
                                     Command="{Binding RequestUndoCommand}"
                                     Variant="Secondary" HorizontalAlignment="Stretch" />
                         <arc:Button Content="查看保存状态" Command="{Binding SaveGameCommand}"

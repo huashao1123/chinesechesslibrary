@@ -140,6 +140,9 @@ public sealed partial class ReviewViewModel : ViewModelBase
 
         // 用注入的仓储写入，避免 new Db() 绕过配置写到错误数据库。
         _games.SetBlunderCount(record.Id, ReviewAnalyzer.CountPlayerKeyPoints(report, record.PlayerSide));
+        // 成长总结的数据源：此前 review_points 只有 DDL 没有写入方，导致「最常犯的错」永远为空。
+        try { _games.SaveReviewPoints(record.Id, report, record.PlayerSide); }
+        catch (Exception ex) { AppLog.Error(ex, "复盘关键点落库失败"); }
     }
 
     /// <summary>把第三屏棋盘摆回当前关键点的起始局面（保持可交互）。</summary>
@@ -408,6 +411,8 @@ public sealed partial class ReviewViewModel : ViewModelBase
         if (move == point.BestMove)
         {
             _retryDone = true;
+            try { _games.MarkReviewPointFixed(_gameId, _retryPoint); }
+            catch (Exception ex) { AppLog.Error(ex, "标记关键点修正失败"); }
             RefreshRetryBoard(interactive: false, move);   // 走对了：棋盘停在这一手上
             RetryHint = _content.Get("review_correct");
             OnPropertyChanged(nameof(HintButtonText));

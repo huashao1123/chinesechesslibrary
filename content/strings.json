@@ -85,5 +85,10 @@
   "ai_slow": "他想了很久…",
   "db_write_fail": "这盘暂时存不下来",
   "review_hint_done": "已给到答案",
-  "review_gorest_minutes": "看完了，去休息 {0} 分钟"
+  "review_gorest_minutes": "看完了，去休息 {0} 分钟",
+  "s2_trial_entered": "按住棋子拖一拖，试试看。松手不会真的走。",
+  "s2_trial_exited": "推演结束了，棋盘回到原来的样子。",
+  "s2_trial_steps": "还能试走 {0} 步",
+  "s2_trial_exhausted": "试走用完了，撤销一步再试试",
+  "s2_trial_blocked": "推演中不能悔棋，先退出推演"
 }

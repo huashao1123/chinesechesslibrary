@@ -18,4 +18,13 @@ public sealed class BoardRenderState
     /// <summary>复盘三层高亮（M2 用）。</summary>
     public int[] ThreatSquares { get; set; } = [];
     public int[] SuggestedSquares { get; set; } = [];
+
+    /// <summary>推演模式：棋盘显示的是「试走副本」，底色/边框要明显区分真实对局。</summary>
+    public bool IsTrialMode { get; set; }
+
+    /// <summary>推演模式下最近一手试走（虚线框），不与真实对局的 LastMove 混用。</summary>
+    public Move? TrialLastMove { get; set; }
+
+    /// <summary>推演剩余步数（3 → 0）。UI 与测试都能读，避免把上限写死在 XAML。</summary>
+    public int TrialStepsLeft { get; set; }
 }

@@ -4,7 +4,7 @@ using ChineseChess.Core.Engine;
 
 namespace PuzzleVerifier;
 
-/// <summary>题库离线校验工具：存在 N 步杀 / 无更短杀 / 解唯一性。不进 App 包。</summary>
+/// <summary>题库离线校验工具：存在 N 步杀 / 无更短杀 / 解唯一性 / 终局是将死 / 难度合法。不进 App 包。</summary>
 internal static class Program
 {
     private sealed record Puzzle(string Id, string Category, string Fen, int SideToMove, int MateIn, string Solution, int Difficulty);
@@ -51,9 +51,15 @@ internal static class Program
             // 验证 1：存在 ≤N 步杀；验证 2：无更短杀（MinPlies 恰为 N 步）；验证 3：首手解唯一。
             var unique = startOk && PuzzleRules.IsUniqueFirstMove(board, attacker, result, solver);
             var ok = startOk && result.Exists && result.MinPlies == maxPlies && unique;
+
+            // 验证 4：难度标签必须是 1..4。
+            var difficultyOk = p.Difficulty is >= 1 and <= 4;
+            ok = ok && difficultyOk;
+
+            // 验证 5：solution 走完最后一手后，防守方必须被「将死」（困毙不算）。
+            var mateOk = false;
             if (ok)
             {
-                // 验证 solution 的着法合法。
                 try
                 {
                     var moves = Notation.ParseIccsSequence(p.Solution);
@@ -67,6 +73,14 @@ internal static class Program
                         MoveGenerator.MakeMove(testBoard, m);
                         side = Piece.Opponent(side);
                     }
+                    if (ok)
+                    {
+                        // 解法最后一手由攻方走出，之后轮到防守方；将死 = 防守方无合法着法且正被将军。
+                        var status = Referee.Evaluate(testBoard, Piece.Opponent(attacker));
+                        mateOk = status.Reason == GameEndReason.Checkmate
+                                && status.Result == (attacker == Side.Red ? GameResult.RedWin : GameResult.BlackWin);
+                        ok = ok && mateOk;
+                    }
                 }
                 catch { ok = false; }
             }
@@ -74,11 +88,11 @@ internal static class Program
             if (!ok)
             {
                 failed++;
-                Console.WriteLine($"FAIL {p.Id}: legalStart={startOk} unique={unique} exists={result.Exists} minPlies={result.MinPlies} expected={maxPlies} solutions={result.SolutionCount}");
+                Console.WriteLine($"FAIL {p.Id}: legalStart={startOk} unique={unique} exists={result.Exists} minPlies={result.MinPlies} expected={maxPlies} difficulty={p.Difficulty} mate={mateOk} solutions={result.SolutionCount}");
             }
             else
             {
-                Console.WriteLine($"OK   {p.Id}: {p.MateIn} 步杀，唯一首手，解数 {result.SolutionCount}");
+                Console.WriteLine($"OK   {p.Id}: {p.MateIn} 步杀，唯一首手，解数 {result.SolutionCount}，难度 {p.Difficulty}");
             }
         }
 

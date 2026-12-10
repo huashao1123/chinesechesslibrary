@@ -7,8 +7,8 @@
     "MateIn": 1,
     "Solution": "b2b0",
     "Difficulty": 1,
-    "VerifiedAt": "2026-12-03T09:11:49.6092548Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "VerifiedAt": "2026-12-10T06:53:43.2938109Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P02",
@@ -18,8 +18,8 @@
     "MateIn": 1,
     "Solution": "c2c0",
     "Difficulty": 1,
-    "VerifiedAt": "2026-12-03T09:11:49.6099484Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "VerifiedAt": "2026-12-10T06:53:43.2948032Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P03",
@@ -29,8 +29,8 @@
     "MateIn": 1,
     "Solution": "d2d0",
     "Difficulty": 1,
-    "VerifiedAt": "2026-12-03T09:11:49.6102246Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "VerifiedAt": "2026-12-10T06:53:43.2952139Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P04",
@@ -40,8 +40,8 @@
     "MateIn": 1,
     "Solution": "g2g0",
     "Difficulty": 1,
-    "VerifiedAt": "2026-12-03T09:11:49.6105859Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "VerifiedAt": "2026-12-10T06:53:43.2957905Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P05",
@@ -51,8 +51,8 @@
     "MateIn": 1,
     "Solution": "h2h0",
     "Difficulty": 1,
-    "VerifiedAt": "2026-12-03T09:11:49.6108241Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "VerifiedAt": "2026-12-10T06:53:43.2962026Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P06",
@@ -62,8 +62,8 @@
     "MateIn": 1,
     "Solution": "i2i0",
     "Difficulty": 1,
-    "VerifiedAt": "2026-12-03T09:11:49.6111490Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "VerifiedAt": "2026-12-10T06:53:43.2967129Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P07",
@@ -73,8 +73,8 @@
     "MateIn": 1,
     "Solution": "b3b0",
     "Difficulty": 1,
-    "VerifiedAt": "2026-12-03T09:11:49.6114647Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "VerifiedAt": "2026-12-10T06:53:43.2972835Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P08",
@@ -84,227 +84,359 @@
     "MateIn": 1,
     "Solution": "c3c0",
     "Difficulty": 1,
-    "VerifiedAt": "2026-12-03T09:11:49.6116872Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "VerifiedAt": "2026-12-10T06:53:43.2977040Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P09",
+    "Category": "\u53CC\u8F66\u9519/\u91CD\u70AE/\u5929\u5730\u70AE",
+    "Fen": "R2ak4/9/R8/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "a2a1 e0f0 a0d0",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.4315944Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P10",
+    "Category": "\u53CC\u8F66\u9519/\u91CD\u70AE/\u5929\u5730\u70AE",
+    "Fen": "R2ak4/9/1R7/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "b2b1 e0f0 a0d0",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.4397278Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P11",
+    "Category": "\u53CC\u8F66\u9519/\u91CD\u70AE/\u5929\u5730\u70AE",
+    "Fen": "R2ak4/9/2R6/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "c2c1 e0f0 a0d0",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.4473026Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P12",
+    "Category": "\u53CC\u8F66\u9519/\u91CD\u70AE/\u5929\u5730\u70AE",
+    "Fen": "R2ak4/9/3R5/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "d2d1 e0f0 a0d0",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.4543695Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P13",
+    "Category": "\u53CC\u8F66\u9519/\u91CD\u70AE/\u5929\u5730\u70AE",
+    "Fen": "R2ak4/9/6R2/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "g2g1 e0f0 a0d0",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.4662034Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P14",
+    "Category": "\u53CC\u8F66\u9519/\u91CD\u70AE/\u5929\u5730\u70AE",
+    "Fen": "R2ak4/9/7R1/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "h2h1 e0f0 a0d0",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.4736641Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P15",
     "Category": "\u9A6C\u540E\u70AE/\u5367\u69FD\u9A6C",
     "Fen": "2H1k4/C8/9/9/9/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "a1a0",
-    "Difficulty": 3,
-    "VerifiedAt": "2026-12-03T09:11:50.2485451Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 1,
+    "VerifiedAt": "2026-12-10T06:53:43.3173947Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
-    "Id": "P10",
+    "Id": "P16",
     "Category": "\u9A6C\u540E\u70AE/\u5367\u69FD\u9A6C",
     "Fen": "2H1k4/1C7/9/9/9/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "b1b0",
-    "Difficulty": 3,
-    "VerifiedAt": "2026-12-03T09:11:50.2487109Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 1,
+    "VerifiedAt": "2026-12-10T06:53:43.3176425Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
-    "Id": "P11",
+    "Id": "P17",
     "Category": "\u9A6C\u540E\u70AE/\u5367\u69FD\u9A6C",
     "Fen": "2H1k4/9/C8/9/9/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "a2a0",
-    "Difficulty": 3,
-    "VerifiedAt": "2026-12-03T09:11:50.2493579Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 1,
+    "VerifiedAt": "2026-12-10T06:53:43.3187238Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
-    "Id": "P12",
+    "Id": "P18",
     "Category": "\u9A6C\u540E\u70AE/\u5367\u69FD\u9A6C",
     "Fen": "2H1k4/9/9/C8/9/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "a3a0",
-    "Difficulty": 3,
-    "VerifiedAt": "2026-12-03T09:11:50.2502372Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 1,
+    "VerifiedAt": "2026-12-10T06:53:43.3201423Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
-    "Id": "P13",
+    "Id": "P19",
     "Category": "\u9A6C\u540E\u70AE/\u5367\u69FD\u9A6C",
     "Fen": "2H1k4/9/9/9/C8/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "a4a0",
-    "Difficulty": 3,
-    "VerifiedAt": "2026-12-03T09:11:50.2509791Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 1,
+    "VerifiedAt": "2026-12-10T06:53:43.3215018Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
-    "Id": "P14",
+    "Id": "P20",
     "Category": "\u9A6C\u540E\u70AE/\u5367\u69FD\u9A6C",
     "Fen": "2H1k4/9/9/9/1C7/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "b4b0",
-    "Difficulty": 3,
-    "VerifiedAt": "2026-12-03T09:11:50.2511101Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 1,
+    "VerifiedAt": "2026-12-10T06:53:43.3217457Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
-    "Id": "P15",
+    "Id": "P21",
     "Category": "\u9A6C\u540E\u70AE/\u5367\u69FD\u9A6C",
     "Fen": "2H1k4/9/9/9/9/C8/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "a5a0",
-    "Difficulty": 3,
-    "VerifiedAt": "2026-12-03T09:11:50.2516652Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 1,
+    "VerifiedAt": "2026-12-10T06:53:43.3228297Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
-    "Id": "P16",
+    "Id": "P22",
     "Category": "\u9A6C\u540E\u70AE/\u5367\u69FD\u9A6C",
     "Fen": "2H1k4/9/9/9/9/1C7/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "b5b0",
-    "Difficulty": 3,
-    "VerifiedAt": "2026-12-03T09:11:50.2517910Z",
-    "VerifiedEngine": "MateSolver/2.0"
-  },
-  {
-    "Id": "P17",
-    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
-    "Fen": "RH2k4/9/9/9/9/9/9/9/9/3K5 w - - 0 1",
-    "SideToMove": 1,
-    "MateIn": 1,
-    "Solution": "b0c2",
-    "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:50.2518731Z",
-    "VerifiedEngine": "MateSolver/2.0"
-  },
-  {
-    "Id": "P18",
-    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
-    "Fen": "R2Hk4/9/9/9/9/9/9/9/9/3K5 w - - 0 1",
-    "SideToMove": 1,
-    "MateIn": 1,
-    "Solution": "d0c2",
-    "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:50.2520050Z",
-    "VerifiedEngine": "MateSolver/2.0"
-  },
-  {
-    "Id": "P19",
-    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
-    "Fen": "4kHR2/9/9/9/9/9/9/9/9/3K5 w - - 0 1",
-    "SideToMove": 1,
-    "MateIn": 1,
-    "Solution": "f0g2",
-    "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:50.2527464Z",
-    "VerifiedEngine": "MateSolver/2.0"
-  },
-  {
-    "Id": "P20",
-    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
-    "Fen": "4k2HR/9/9/9/9/9/9/9/9/3K5 w - - 0 1",
-    "SideToMove": 1,
-    "MateIn": 1,
-    "Solution": "h0g2",
-    "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:50.2532569Z",
-    "VerifiedEngine": "MateSolver/2.0"
-  },
-  {
-    "Id": "P21",
-    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
-    "Fen": "4k1H2/2R6/9/9/9/9/9/9/9/3K5 w - - 0 1",
-    "SideToMove": 1,
-    "MateIn": 1,
-    "Solution": "c1c0",
-    "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:50.2663361Z",
-    "VerifiedEngine": "MateSolver/2.0"
-  },
-  {
-    "Id": "P22",
-    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
-    "Fen": "4k1H2/3R5/9/9/9/9/9/9/9/3K5 w - - 0 1",
-    "SideToMove": 1,
-    "MateIn": 1,
-    "Solution": "d1d0",
-    "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:50.2721610Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 1,
+    "VerifiedAt": "2026-12-10T06:53:43.3230811Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P23",
-    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
     "Fen": "2P1k4/5R3/9/9/9/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "c0d0",
-    "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:51.0703343Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 2,
+    "VerifiedAt": "2026-12-10T06:53:43.3903023Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P24",
-    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
     "Fen": "4k1P2/5R3/9/9/9/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "g0f0",
-    "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:51.0704576Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 2,
+    "VerifiedAt": "2026-12-10T06:53:43.3904423Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P25",
-    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
     "Fen": "4k4/5R3/4P4/9/9/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "e2e1",
-    "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:51.0713493Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 2,
+    "VerifiedAt": "2026-12-10T06:53:43.3913907Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P26",
-    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
     "Fen": "4k4/3P2R2/9/9/9/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "g1g0",
-    "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:51.0762331Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 2,
+    "VerifiedAt": "2026-12-10T06:53:43.3967560Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P27",
-    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
     "Fen": "4k4/3P3R1/9/9/9/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "h1h0",
-    "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:51.0809497Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "Difficulty": 2,
+    "VerifiedAt": "2026-12-10T06:53:43.4041741Z",
+    "VerifiedEngine": "MateSolver/2.1"
   },
   {
     "Id": "P28",
-    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Category": "\u94C1\u95E8\u6813/\u767D\u8138\u5C06/\u5BF9\u9762\u7B11",
     "Fen": "4k4/3P4R/9/9/9/9/9/9/9/3K5 w - - 0 1",
     "SideToMove": 1,
     "MateIn": 1,
     "Solution": "i1i0",
+    "Difficulty": 2,
+    "VerifiedAt": "2026-12-10T06:53:43.4125528Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P29",
+    "Category": "\u5927\u80C6\u7A7F\u5FC3/\u4E8C\u9B3C\u62CD\u95E8",
+    "Fen": "r2ak4/1R7/9/9/9/R8/9/3K5/9/9 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "a5a0 e0f0 a0d0",
     "Difficulty": 4,
-    "VerifiedAt": "2026-12-03T09:11:51.0857173Z",
-    "VerifiedEngine": "MateSolver/2.0"
+    "VerifiedAt": "2026-12-10T06:53:44.4983102Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P30",
+    "Category": "\u5927\u80C6\u7A7F\u5FC3/\u4E8C\u9B3C\u62CD\u95E8",
+    "Fen": "r2ak4/1R7/9/9/9/9/R8/3K5/9/9 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "a6a0 e0f0 a0d0",
+    "Difficulty": 4,
+    "VerifiedAt": "2026-12-10T06:53:44.6283411Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P31",
+    "Category": "\u5927\u80C6\u7A7F\u5FC3/\u4E8C\u9B3C\u62CD\u95E8",
+    "Fen": "r2ak4/1R7/9/9/9/9/9/R2K5/9/9 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "a7a0 e0f0 a0d0",
+    "Difficulty": 4,
+    "VerifiedAt": "2026-12-10T06:53:44.7596884Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P32",
+    "Category": "\u5927\u80C6\u7A7F\u5FC3/\u4E8C\u9B3C\u62CD\u95E8",
+    "Fen": "r2ak4/1R7/9/9/9/9/9/3K5/R8/9 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "a8a0 e0f0 a0d0",
+    "Difficulty": 4,
+    "VerifiedAt": "2026-12-10T06:53:44.8641346Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P33",
+    "Category": "\u5927\u80C6\u7A7F\u5FC3/\u4E8C\u9B3C\u62CD\u95E8",
+    "Fen": "r2ak4/1R7/9/9/9/9/9/3K5/9/R8 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "a9a0 e0f0 a0d0",
+    "Difficulty": 4,
+    "VerifiedAt": "2026-12-10T06:53:44.9624357Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P34",
+    "Category": "\u5927\u80C6\u7A7F\u5FC3/\u4E8C\u9B3C\u62CD\u95E8",
+    "Fen": "r2ak4/3R5/9/9/9/R8/9/5K3/9/9 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 2,
+    "Solution": "d1d0 a0d0 a5e5",
+    "Difficulty": 4,
+    "VerifiedAt": "2026-12-10T06:53:45.5738732Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P35",
+    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Fen": "RH2k4/9/9/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 1,
+    "Solution": "b0c2",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.3232421Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P36",
+    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Fen": "R2Hk4/9/9/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 1,
+    "Solution": "d0c2",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.3235118Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P37",
+    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Fen": "4kHR2/9/9/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 1,
+    "Solution": "f0g2",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.3255587Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P38",
+    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Fen": "4k2HR/9/9/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 1,
+    "Solution": "h0g2",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.3267926Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P39",
+    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Fen": "4k1H2/2R6/9/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 1,
+    "Solution": "c1c0",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.3489714Z",
+    "VerifiedEngine": "MateSolver/2.1"
+  },
+  {
+    "Id": "P40",
+    "Category": "\u8F66\u9A6C\u51B7\u7740/\u6D77\u5E95\u635E\u6708",
+    "Fen": "4k1H2/3R5/9/9/9/9/9/9/9/3K5 w - - 0 1",
+    "SideToMove": 1,
+    "MateIn": 1,
+    "Solution": "d1d0",
+    "Difficulty": 3,
+    "VerifiedAt": "2026-12-10T06:53:43.3596514Z",
+    "VerifiedEngine": "MateSolver/2.1"
   }
 ]

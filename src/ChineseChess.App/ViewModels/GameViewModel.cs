@@ -46,6 +46,34 @@ public sealed partial class GameViewModel : ViewModelBase
     [ObservableProperty] private int _hintRemaining = 3;
     [ObservableProperty] private bool _canHint = true;
 
+    // ---------------- 推演模式（第二期） ----------------
+    /// <summary>推演副本：绝不调用 GameSession.ApplyMove，真实对局不受影响。</summary>
+    private Board? _trialBoard;
+    /// <summary>推演已走的试走（用于撤销与退出丢弃）。</summary>
+    private readonly List<Move> _trialMoves = new();
+    /// <summary>推演中的选中格与合法落点。</summary>
+    private int _trialSelected = -1;
+    private int[] _trialLegalTargets = [];
+    private Side _trialSide;
+
+    /// <summary>推演步数上限。</summary>
+    public const int MaxTrialSteps = 3;
+
+    [ObservableProperty] private bool _isTrialMode;
+    [ObservableProperty] private int _trialStepsLeft = MaxTrialSteps;
+    [ObservableProperty] private string _trialStatus = "";
+
+    /// <summary>推演中不能悔真实棋。</summary>
+    public bool CanUndoReal => CanUndo && !IsTrialMode;
+    partial void OnIsTrialModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanUndoReal));
+        OnPropertyChanged(nameof(CanHintReal));
+    }
+    public bool CanHintReal => CanHint && !IsTrialMode;
+    partial void OnCanUndoChanged(bool value) => OnPropertyChanged(nameof(CanUndoReal));
+    partial void OnCanHintChanged(bool value) => OnPropertyChanged(nameof(CanHintReal));
+
     private readonly System.Diagnostics.Stopwatch _elapsed = System.Diagnostics.Stopwatch.StartNew();
     // 对局时间必须由独立定时器每秒驱动；只在走子后的 SyncBoard 里赋值会让数字静止。
     private readonly DispatcherTimer _clock;
@@ -79,21 +107,28 @@ public sealed partial class GameViewModel : ViewModelBase
         var king = playerInCheck ? MoveGenerator.FindKing(_session.Board, _session.PlayerSide) : -1;
 
         // BoardRenderState 不发通知，必须整体替换 Board 才会触发重绘。
+        // 推演模式：棋盘显示试走副本，不显示评估分 / 真实 LastMove / 提示，AI 与落库都不触发。
+        var source = IsTrialMode && _trialBoard is not null ? _trialBoard : _session.Board;
         Board = new BoardRenderState
         {
-            Cells = Enumerable.Range(0, global::ChineseChess.Core.Board.Size).Select(i => _session.Board[i]).ToArray(),
-            Selected = selected,
-            LegalTargets = legalTargets ?? [],
-            LastMove = _session.Moves.Count > 0 ? _session.Moves[^1].Move : null,
-            CheckedKing = king,
-            HintMove = _currentHint
+            Cells = Enumerable.Range(0, global::ChineseChess.Core.Board.Size).Select(i => source[i]).ToArray(),
+            Selected = IsTrialMode ? _trialSelected : selected,
+            LegalTargets = IsTrialMode ? _trialLegalTargets : legalTargets ?? [],
+            LastMove = IsTrialMode ? null : _session.Moves.Count > 0 ? _session.Moves[^1].Move : null,
+            CheckedKing = IsTrialMode ? -1 : king,
+            HintMove = IsTrialMode ? null : _currentHint,
+            IsTrialMode = IsTrialMode,
+            TrialLastMove = IsTrialMode && _trialMoves.Count > 0 ? _trialMoves[^1] : null,
+            TrialStepsLeft = IsTrialMode ? TrialStepsLeft : 0
         };
         MoveNumber = _session.MoveCount;
         RefreshElapsed();
         UndoRemaining = _session.UndoRemaining;
         CanUndo = !IsThinking && !_session.IsOver && UndoRemaining > 0;
         CanHint = !IsThinking && !_session.IsOver && HintRemaining > 0 && _session.SideToMove == _session.PlayerSide;
-        StatusText = _session.IsOver ? ResultText() : playerInCheck ? _content.Get("s2_check")
+        StatusText = IsTrialMode
+            ? TrialStatusText()
+            : _session.IsOver ? ResultText() : playerInCheck ? _content.Get("s2_check")
             : IsThinking ? _content.Get("s2_thinking") : _content.Get("s2_your_turn");
         // 吃子统计按「走子方」归属，而不是被吃子的颜色：执黑时玩家吃的是红子，按颜色分必然反。
         CapturedByPlayer = string.Join(" ", _session.Moves
@@ -139,6 +174,7 @@ public sealed partial class GameViewModel : ViewModelBase
     /// </summary>
     public void OnCellClicked(int index)
     {
+        if (IsTrialMode) { TrialClick(index); return; }
         if (IsThinking || _session.IsOver) return;
         if (_session.SideToMove != _session.PlayerSide) return;
 
@@ -198,6 +234,130 @@ public sealed partial class GameViewModel : ViewModelBase
         else if (captured) _sound.Play(SoundService.Cue.Capture);
         else _sound.Play(SoundService.Cue.Move);
     }
+
+    // ==================== 推演模式 ====================
+
+    private string TrialStatusText()
+    {
+        if (TrialStepsLeft <= 0) return _content.Get("s2_trial_exhausted");
+        return string.Format(_content.Get("s2_trial_steps"), TrialStepsLeft);
+    }
+
+    /// <summary>
+    /// 进入推演：从当前真实局面克隆一份副本。L3/L4 不自动关闭——归档稿的「自动关闭」口径已作废，
+    /// 必须由孩子自己点「退出推演」。
+    /// </summary>
+    [RelayCommand]
+    private void EnterTrial()
+    {
+        if (IsThinking || _session.IsOver || IsTrialMode) return;
+        _currentHint = null;
+        _trialBoard = _session.Board.Clone();
+        _trialSide = _session.SideToMove;
+        _trialMoves.Clear();
+        _trialSelected = -1;
+        _trialLegalTargets = [];
+        TrialStepsLeft = MaxTrialSteps;
+        IsTrialMode = true;
+        TrialStatus = TrialStatusText();
+        Hint = _content.Get("s2_trial_entered");
+        SyncBoard();
+    }
+
+    /// <summary>退出推演：丢弃全部试走，恢复真实局面。真实对局一步都没动过。</summary>
+    [RelayCommand]
+    private void ExitTrial()
+    {
+        if (!IsTrialMode) return;
+        IsTrialMode = false;
+        _trialBoard = null;
+        _trialMoves.Clear();
+        _trialSelected = -1;
+        _trialLegalTargets = [];
+        TrialStepsLeft = MaxTrialSteps;
+        TrialStatus = "";
+        Hint = _content.Get("s2_trial_exited");
+        SyncBoard();
+    }
+
+    /// <summary>撤销上一步试走（不消耗真实悔棋次数）。</summary>
+    [RelayCommand]
+    private void UndoTrialStep()
+    {
+        if (!IsTrialMode || _trialBoard is null || _trialMoves.Count == 0) return;
+        var last = _trialMoves[^1];
+        _trialMoves.RemoveAt(_trialMoves.Count - 1);
+        var captured = _trialCaptured.Pop();
+        MoveGenerator.UnmakeMove(_trialBoard, last, captured);
+        _trialSide = Piece.Opponent(_trialSide);
+        TrialStepsLeft++;
+        _trialSelected = -1;
+        _trialLegalTargets = [];
+        TrialStatus = TrialStatusText();
+        SyncBoard();
+    }
+
+    /// <summary>推演点击：选中 / 落子都只在副本上。</summary>
+    private void TrialClick(int index)
+    {
+        if (_trialBoard is null) return;
+        if (TrialStepsLeft <= 0) { Hint = _content.Get("s2_trial_exhausted"); return; }
+
+        var click = BoardClickResolver.Resolve(_trialBoard, _trialSide, _trialSelected, _trialLegalTargets, index);
+        switch (click.Action)
+        {
+            case BoardClickAction.Move:
+                ApplyTrialMove(click.Move!.Value);
+                break;
+            case BoardClickAction.Select:
+                if (click.LegalTargets!.Length == 0) { Hint = "这个子走不了"; return; }
+                _trialSelected = index;
+                _trialLegalTargets = click.LegalTargets;
+                SyncBoard();
+                Hint = "";
+                break;
+            case BoardClickAction.Deselect:
+                _trialSelected = -1;
+                _trialLegalTargets = [];
+                SyncBoard();
+                Hint = "";
+                break;
+            default:
+                Hint = "点你自己的棋子";
+                break;
+        }
+    }
+
+    /// <summary>拖拽松手：从 from 拖到 to。与点击走子共用同一套合法性判定。</summary>
+    public void OnDragDropped((int From, int To) drop)
+    {
+        var (from, to) = drop;
+        if (!IsTrialMode || _trialBoard is null || TrialStepsLeft <= 0) return;
+        var targets = BoardClickResolver.LegalTargetsFrom(_trialBoard, _trialSide, from);
+        if (targets.Length == 0 || !targets.Contains(to)) { Hint = "这样走不了"; return; }
+        ApplyTrialMove(new Move((byte)from, (byte)to));
+    }
+
+    private void ApplyTrialMove(Move move)
+    {
+        if (_trialBoard is null) return;
+        var captured = MoveGenerator.MakeMove(_trialBoard, move);
+        _trialMoves.Add(move);
+        _trialCaptured.Push(captured);
+        _trialSide = Piece.Opponent(_trialSide);
+        TrialStepsLeft--;
+        _trialSelected = -1;
+        _trialLegalTargets = [];
+        TrialStatus = TrialStatusText();
+        Hint = TrialStepsLeft <= 0 ? _content.Get("s2_trial_exhausted") : "";
+        SyncBoard();
+    }
+
+    private readonly Stack<sbyte> _trialCaptured = new();
+
+    /// <summary>推演当前局面（只读，供测试校验「副本与真实局面独立」）。</summary>
+    internal Board? TrialBoardForTest => _trialBoard;
+    internal int TrialMoveCountForTest => _trialMoves.Count;
 
     private void ApplyPlayerMove(Move move)
     {
@@ -333,7 +493,7 @@ public sealed partial class GameViewModel : ViewModelBase
     [RelayCommand]
     private async Task GiveHintAsync()
     {
-        if (!CanHint) return;
+        if (!CanHint || IsTrialMode) return;
         CanHint = false;
         HintRemaining--;
         OnPropertyChanged(nameof(HintRemaining));
@@ -371,7 +531,11 @@ public sealed partial class GameViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void RequestUndo() => ShowUndoReason = true;
+    private void RequestUndo()
+    {
+        if (IsTrialMode) { Hint = _content.Get("s2_trial_blocked"); return; }
+        ShowUndoReason = true;
+    }
 
     [RelayCommand]
     private void ConfirmUndo(string? reason)
@@ -442,6 +606,7 @@ public sealed partial class GameViewModel : ViewModelBase
     [RelayCommand]
     private void Restart()
     {
+        ExitTrial();
         Hint = _session.MoveCount >= 10
             ? "这盘会先记成认输，歇一会儿再开新局"
             : "这盘还没开始，先回到首页再开新局";
@@ -451,6 +616,7 @@ public sealed partial class GameViewModel : ViewModelBase
     [RelayCommand]
     private void Resign()
     {
+        ExitTrial();
         _aiCts?.Cancel();
         _session.Resign();
         Finish();
@@ -459,6 +625,7 @@ public sealed partial class GameViewModel : ViewModelBase
     [RelayCommand]
     private void ExitGame()
     {
+        ExitTrial();
         _aiCts?.Cancel();
         // 已终局：结算面板上的「回首页」也要经过休息判断，不能直接 ShowHome 绕过强制休息。
         if (_session.IsOver)

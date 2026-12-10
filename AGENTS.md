@@ -69,7 +69,7 @@ dotnet run --project tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release -- --
 - 涉及数据库 schema、迁移、发布配置、认证/支付类逻辑的改动，**必须先跟用户确认**。
 - 改了 Core 公共签名，同步更新 `docs/Core接口契约.md`；改了界面，同步 `docs/UI规格说明.md`；改了 AI 参数或规则，同步 `docs/测试用例矩阵.md`。
 - 新增规则/引擎逻辑必须配测试，测试按 `docs/测试用例矩阵.md` 的编号体系（R/N/C/B/A/K/P/L/E）归类。
-- **README.md 目前滞后**（仍写“只有 2 个项目、App/Storage 未实现”，实际 4 个项目都已落地）。修文档时顺手纠正，不要把 README 的旧描述当现状。
+- **README.md 以第 1 节状态表为准**（当前已同步到第二期：40 关题库、推演、成长总结）。改功能时顺手更新状态表与路线图，路线图条目要按代码核实，不要把「未做」写成「已完成」。
 - 提交信息沿用现有风格：`feat: …` / `fix: …`，中文描述。
 
 ## 6. 常见任务入口
