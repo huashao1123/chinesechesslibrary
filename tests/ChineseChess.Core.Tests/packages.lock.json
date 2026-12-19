@@ -375,7 +375,7 @@
         "type": "Project",
         "dependencies": {
           "ChineseChess.Core": "[1.0.0, )",
-          "Microsoft.Data.Sqlite": "[10.0.15, )"
+          "Microsoft.Data.Sqlite": "[10.0.15, 10.0.15]"
         }
       },
       "Avalonia": {
@@ -423,7 +423,7 @@
       },
       "Microsoft.Data.Sqlite": {
         "type": "CentralTransitive",
-        "requested": "[10.0.15, )",
+        "requested": "[10.0.15, 10.0.15]",
         "resolved": "10.0.15",
         "contentHash": "PtnNCUloQOLAXhB09id+0CL2c9yd+9/wi0QHCHPa+zrTKEJTdu07jlUgblFjorYhKnwcHN1VS0z75jN8vFruuQ==",
         "dependencies": {

@@ -10,7 +10,10 @@
     <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.1" />
     <PackageVersion Include="TKCode.Arc" Version="1.3.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <!-- 与下面的 ILLink.Tasks 同理钉成闭区间：只写 "10.0.15" 等于下限开放的 [10.0.15, )。
+         它是显式依赖，不会像 SDK 隐式包那样自己漂移，钉死是保险：防止解析到更新的补丁版与 lock 冲突。
+         升级时这里要跟着一起改，并重新生成 lock。 -->
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="[10.0.15, 10.0.15]" />
     <!-- ILLink.Tasks 本来由 .NET SDK 隐式引入，版本范围是下限开放的 [x, )，跟 runner 的 SDK 补丁走。
          runner 一升 SDK 就会解析到更新的补丁版，与 packages.lock.json 冲突（NU1004），CI/发布必然挂。
          这里显式钉死版本，盖掉 SDK 的隐式下限，让 lock 文件真正可复现。
