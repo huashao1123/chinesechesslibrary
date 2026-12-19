@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ChineseChess.App.Services;
+using ChineseChess.Core;
 using ChineseChess.Storage;
 
 namespace ChineseChess.App.ViewModels;
@@ -113,12 +114,83 @@ public sealed partial class HomeViewModel : ViewModelBase
         }
     }
 
+    /// <summary>有未完成对局时，选难度前先记住它，供确认弹窗显示「上一盘和谁下到第几手」。</summary>
+    private GameRecord? _pendingDiscard;
+
+    /// <summary>确认弹窗的正文：说明上一盘会被怎么处理。按手数区分（见 <see cref="ConfirmStartNew"/>）。</summary>
+    public string DiscardConfirmBody
+    {
+        get
+        {
+            if (_pendingDiscard is not { } g) return "";
+            // 「≥10 手会记成认输」「不足 10 手不留记录」两种后果不同，必须说清楚。
+            var key = g.MoveCount >= 10 ? "home_discard_body_long" : "home_discard_body_short";
+            // {0} = 「小师弟下到了第 12 手」；文案 key 回退成 key 本身时没有占位符，Format 会原样返回。
+            return string.Format(_content.Get(key), string.Format(_content.Get("home_discard_who"), g.AiLevelName, g.MoveCount));
+        }
+    }
+
+    /// <summary>确认弹窗的两个按钮文案（与 strings.json 同源，方便统一改口吻）。</summary>
+    public string DiscardCancelText => _content.Get("home_discard_cancel");
+    public string DiscardOkText => _content.Get("home_discard_ok");
+    public string SwitchOpponentText => _content.Get("home_switch");
+
+    /// <summary>确认弹窗里显示的新局难度（<see cref="SelectedLevelIndex"/> 在弹窗打开时已复位为 -1，所以要单独存）。</summary>
+    private int SelectedLevelForConfirm { get; set; }
+
+    /// <summary>确认弹窗的标题。</summary>
+    public string DiscardConfirmTitle => _content.Get("home_discard_title");
+
+    /// <summary>是否显示「上一盘还没下完」的确认弹窗。</summary>
+    [ObservableProperty] private bool _showDiscardConfirm;
+
+    partial void OnShowDiscardConfirmChanged(bool value) => OnPropertyChanged(nameof(DiscardConfirmBody));
+
+    /// <summary>
+    /// 主卡片：有未完成对局时直接续局；否则展开 / 收起难度选择。
+    /// </summary>
     [RelayCommand]
     private void MainCard()
     {
         if (!DbAvailable) return;
         if (HasUnfinished) { _main.ResumeGame(); return; }
         ShowLevelPicker = !ShowLevelPicker;
+    }
+
+    /// <summary>「换个对手」：有未完成对局时也允许展开难度选择，选中后先确认。</summary>
+    [RelayCommand]
+    private void NewGameAnyway()
+    {
+        if (!DbAvailable) return;
+        ShowLevelPicker = !ShowLevelPicker;
+    }
+
+    [RelayCommand]
+    private void CancelDiscard()
+    {
+        ShowDiscardConfirm = false;
+        _pendingDiscard = null;
+    }
+
+    /// <summary>
+    /// 确认放弃上一盘、开新的一局。上一盘按手数结算：
+    /// <list type="bullet">
+    /// <item>≥10 手：按认输记，出现在棋谱里，并计入休息累计的一局；</item>
+    /// <item>&lt;10 手：不算一局，只累计在线时长，不留棋谱。</item>
+    /// </list>
+    /// 结算后若已到休息阈值，先进休息页；休息结束回首页，由孩子再点开始（不在休息期间暂存「待开新局」）。
+    /// </summary>
+    [RelayCommand]
+    private void ConfirmStartNew()
+    {
+        ShowDiscardConfirm = false;
+        var level = SelectedLevelForConfirm;
+        var old = _pendingDiscard;
+        _pendingDiscard = null;
+
+        if (old is not null && !_main.AbandonGameForNewOne(old)) return;   // 已进入休息页
+
+        StartAtLevel(level);
     }
 
     /// <summary>按档位开新局：写难度设置并交给主 VM 开局。</summary>
@@ -133,14 +205,14 @@ public sealed partial class HomeViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// 难度分段控件的选中项变化（TwoWay 绑定）：只有难度选择区已展开、选中 0-3、
-    /// 且允许开局时才按该档开新局；其余情况一律复位为 -1，避免控件自选首项导致误开局
-    /// 或同一档被重复触发。
+    /// 难度分段控件的选中项变化（TwoWay 绑定）：只有难度选择区已展开、选中 0-3 时才处理。
+    /// 没有未完成对局 → 直接开新局；有 → 先弹确认。其余情况一律复位为 -1，
+    /// 避免控件自选首项导致误开局或同一档被重复触发。
     /// </summary>
     partial void OnSelectedLevelIndexChanged(int value)
     {
         if (value is < 0 or > 3) return;
-        if (!ShowLevelPicker || !DbAvailable || HasUnfinished)
+        if (!ShowLevelPicker || !DbAvailable)
         {
             SelectedLevelIndex = -1;
             return;
@@ -148,6 +220,15 @@ public sealed partial class HomeViewModel : ViewModelBase
 
         ShowLevelPicker = false;
         SelectedLevelIndex = -1;
+        if (HasUnfinished)
+        {
+            // 有上一盘没下完：先把它的信息读出来给确认弹窗用，再弹窗。
+            try { _pendingDiscard = _games.ResumeUnfinished(); }
+            catch (Exception ex) { AppLog.Error(ex, "读取未完成对局失败"); _pendingDiscard = null; }
+            SelectedLevelForConfirm = value;
+            ShowDiscardConfirm = true;
+            return;
+        }
         StartAtLevel(value);
     }
 

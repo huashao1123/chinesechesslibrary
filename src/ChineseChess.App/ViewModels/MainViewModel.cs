@@ -111,6 +111,9 @@ public sealed partial class MainViewModel : ObservableObject
             _pendingRest = _session.AddAbandonedGame(playedSeconds);
         }
 
+        // 这一局已经彻底结算，它的「已用时长」记录不能再留——否则下次同一 id 被读到会把旧时间加到新对局上。
+        ClearPlayedSeconds(gameId);
+
         PersistSession();
     }
 
@@ -191,6 +194,116 @@ public sealed partial class MainViewModel : ObservableObject
     }
     /// <summary>本次复盘结束后是否会因「首局免休息」而不进休息页（只读，供复盘页按钮文案使用）。</summary>
     public bool FirstGameRestExempt => _restGuard.IsFirstGameRestExempt;
+
+    // ============================================================
+    // 离开对局但保留续局：已用时长必须跨进程接上
+    // ============================================================
+    //
+    // 对局的实际在线时长只存在于 GameViewModel 的内存计时器里，没有落库。
+    // 「返回主页」保留对局后，孩子可以 下 N 手 → 返回 → 继续 反复进出；跨进程重启也会丢。
+    // 不把已花时间记下来，45 分钟的休息阈值就能被这样绕过，所以按对局 id 持久化。
+    // 用现成的 settings 表存 key-value，不需要改 schema / 迁移。
+
+    private const string PlayedSecondsKeyPrefix = "game_played_seconds:";
+
+    private string PlayedSecondsKey(Guid gameId) => PlayedSecondsKeyPrefix + gameId.ToString("N");
+
+    /// <summary>
+    /// 记下这一局到目前为止的在线秒数。只增不减：取「已有值」与「新值」的较大者，
+    /// 防止时钟异常或重复调用把已累计的时间改小（那会让 45 分钟阈值被绕过）。
+    /// 写失败只记日志，不能挡住返回首页。
+    /// </summary>
+    private void SavePlayedSeconds(Guid gameId, int seconds)
+    {
+        try { _settings.SetInt(PlayedSecondsKey(gameId), Math.Max(LoadPlayedSeconds(gameId), Math.Max(0, seconds))); }
+        catch (Exception ex) { AppLog.Error(ex, "对局时长保存失败"); }
+    }
+
+    /// <summary>读回这一局之前累计的在线秒数；没有记录或读失败按 0。</summary>
+    private int LoadPlayedSeconds(Guid gameId)
+    {
+        try { return Math.Max(0, _settings.GetInt(PlayedSecondsKey(gameId), 0)); }
+        catch (Exception ex) { AppLog.Error(ex, "对局时长读取失败，按 0 处理"); return 0; }
+    }
+
+    /// <summary>这一局已经彻底结束（结算完、或被放弃）：删掉它的时长记录，不在 settings 里留空行。</summary>
+    private void ClearPlayedSeconds(Guid gameId)
+    {
+        try { _settings.Remove(PlayedSecondsKey(gameId)); }
+        catch (Exception ex) { AppLog.Error(ex, "对局时长清理失败"); }
+    }
+
+    /// <summary>
+    /// 返回主页但对局保留：状态机回 Idle，不结算休息累计（对局还没结束），只记下已用时长。
+    /// 之后从首页「继续上次对局」时由 <see cref="ResumeGame"/> 接上计时。
+    /// </summary>
+    public void LeaveGameKeepingResumable(Guid gameId, int playedSeconds)
+    {
+        SavePlayedSeconds(gameId, playedSeconds);
+        Machine.TryExitGame();
+        State = Machine.Current;
+        ShowHome();
+    }
+
+    /// <summary>这一局到目前为止的总在线秒数（含之前离开前累计的）。只读，供计时器与测试使用。</summary>
+    public int PlayedSecondsOfGame(Guid gameId) => LoadPlayedSeconds(gameId);
+
+    /// <summary>
+    /// 放弃没下完的旧局、准备开新的一局。上一盘<b>按手数结算</b>：
+    /// <list type="bullet">
+    /// <item><b>≥10 手</b>：按认输结束——落库 result=玩家负、end_reason=resign，出现在棋谱里，并计入休息累计的一局；</item>
+    /// <item><b>&lt;10 手</b>：不算一局——不留棋谱（直接删掉），只把它花掉的在线时长累计进去，不消耗首局豁免。</item>
+    /// </list>
+    /// 结算后若已到休息阈值就进休息页。
+    /// </summary>
+    /// <returns>false 表示已进入休息页，调用方不要再开新局（休息结束回首页，由孩子再点开始）；true 可以接着开新局。</returns>
+    public bool AbandonGameForNewOne(GameRecord old)
+    {
+        if (Machine.Current != AppState.Idle) return true;   // 不在首页（不该发生）：按可以开局处理
+
+        var played = LoadPlayedSeconds(old.Id);
+        if (old.MoveCount >= 10)
+        {
+            // 重新走一遍着法，用 GameSession 正常「认输」，保证落库字段与对局页点认输完全一致。
+            try
+            {
+                var session = GameSession.StartNew(old.Id, AiLevel.FromIndex(old.AiLevelIndex), old.PlayerSide, old.StartedAtUtc);
+                foreach (var move in old.Moves) session.ApplyMove(move.Move, move.EvalBeforeCp, move.EvalAfterCp);
+                session.RestoreUndoHistory(old.UndoEvents);
+                session.Resign();
+                _games.Finish(session.ToGameRecord(session.Level.Name));
+            }
+            catch (Exception ex)
+            {
+                // 重放 / 落库失败：这一盘没法按认输记，退回到「只累计时长」，不能让首页卡死。
+                AppLog.Error(ex, "放弃旧局时按认输落库失败，改为只累计时长");
+                SettleGame(old.Id, played, completed: false);
+                return FinishAbandon();
+            }
+            // 计一局：与对局页点认输走同一个结算入口（解除首局豁免、局数 +1）。
+            SettleGame(old.Id, played, completed: true);
+        }
+        else
+        {
+            // 短局不留记录：删掉对局（外键级联删 moves / undo_events），否则 ResumeUnfinished 会一直捡到它。
+            try { _games.Delete(old.Id); }
+            catch (Exception ex) { AppLog.Error(ex, "删除未成局记录失败"); }
+            SettleGame(old.Id, played, completed: false);
+        }
+
+        return FinishAbandon();
+
+        bool FinishAbandon()
+        {
+            if (!_pendingRest) return true;
+            _pendingRest = false;
+            _session.Reset();
+            PersistSession();
+            _restGuard.Start(_restDurationSeconds);
+            ShowRest();
+            return false;
+        }
+    }
 
     /// <param name="notice">一次性提示，用于「首局免休息」等需要解释的场景；普通返回首页传 null。</param>
     public void ShowHome(string? notice = null)

@@ -4,8 +4,9 @@
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              x:Class="ChineseChess.App.Views.HomeView"
              x:DataType="vm:HomeViewModel">
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-                  Background="{arc:ArcDesignTokenResource Background}">
+    <!-- 根用 Grid：ScrollViewer 与 arc:Dialog 并列（与 SettingsView 同结构），Dialog 才有承载它的层 -->
+    <Grid Background="{arc:ArcDesignTokenResource Background}">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <Grid MaxWidth="1120" Margin="32,28" RowDefinitions="Auto,Auto,Auto,Auto,*"
               HorizontalAlignment="Stretch">
             <!-- 标题栏：标题 + 版本 / 主题入口 -->
@@ -30,9 +31,13 @@
             <Border Grid.Row="2" Classes="card" Margin="0,0,0,20" Padding="24">
                 <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel Grid.Column="0" Spacing="4">
+                        <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
                             <TextBlock Text="{Binding MainTitle}" Classes="cardTitle" FontSize="22" />
                             <TextBlock Text="{Binding MainSubtitle}" Classes="muted" />
+                            <!-- 有一盘没下完：主按钮是「继续对局」，旁边另给「换个对手」入口（选中难度后会先确认） -->
+                            <arc:Button Content="{Binding SwitchOpponentText}" Command="{Binding NewGameAnywayCommand}"
+                                        IsVisible="{Binding HasUnfinished}" Variant="Text" Size="Small"
+                                        HorizontalAlignment="Left" Margin="0,4,0,0" />
                         </StackPanel>
                         <arc:Button Grid.Column="1" Content="{Binding MainActionText}"
                                     Variant="Primary" Command="{Binding MainCardCommand}"
@@ -98,4 +103,19 @@
                        VerticalAlignment="Bottom" Margin="0,0,0,8" />
         </Grid>
     </ScrollViewer>
+
+        <!-- 上一盘还没下完就开新局：先确认。正文按手数说明后果（≥10 手记认输 / 不足 10 手不留记录） -->
+        <arc:Dialog IsOpen="{Binding ShowDiscardConfirm}" Title="{Binding DiscardConfirmTitle}"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="10" Margin="16" MinWidth="360">
+                <TextBlock Text="{Binding DiscardConfirmBody}" TextWrapping="Wrap" MaxWidth="360" />
+                <Grid ColumnDefinitions="*,*" Margin="0,6,0,0">
+                    <arc:Button Grid.Column="0" Content="{Binding DiscardCancelText}" Variant="Secondary" HorizontalAlignment="Stretch"
+                                Margin="0,0,4,0" Command="{Binding CancelDiscardCommand}" />
+                    <arc:Button Grid.Column="1" Content="{Binding DiscardOkText}" Variant="Primary" HorizontalAlignment="Stretch"
+                                Margin="4,0,0,0" Command="{Binding ConfirmStartNewCommand}" />
+                </Grid>
+            </StackPanel>
+        </arc:Dialog>
+    </Grid>
 </UserControl>

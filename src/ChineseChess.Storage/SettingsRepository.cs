@@ -44,4 +44,14 @@ public sealed class SettingsRepository
         Set(key, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
     public void SetBool(string key, bool value) =>
         Set(key, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>删除一个键。键不存在时静默——用于清理带一次性数据的临时键（如对局时长），避免留空行。</summary>
+    public void Remove(string key)
+    {
+        using var connection = _db.Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM settings WHERE key = $key;";
+        cmd.Parameters.AddWithValue("$key", key);
+        cmd.ExecuteNonQuery();
+    }
 }

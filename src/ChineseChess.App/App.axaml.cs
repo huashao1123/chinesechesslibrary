@@ -15,6 +15,27 @@ public partial class App : Application
     public static ContentProvider Content { get; private set; } = null!;
     public static MainViewModel Main { get; private set; } = null!;
     public static bool DbAvailable { get; private set; }
+
+    /// <summary>
+    /// 仅供测试：临时覆盖 <see cref="DbAvailable"/>，返回一个把值恢复原状的句柄。
+    /// <para>
+    /// 这个标志只在应用启动时赋值，而 <c>StartNewGame</c> / <c>ResumeGame</c> 以它为守卫。
+    /// 测试宿主不经过应用启动，默认是 false，会导致所有「开新局」路径无法被测到。
+    /// 静态状态会跨测试残留，所以必须在 using 结束时恢复。
+    /// </para>
+    /// </summary>
+    internal static IDisposable OverrideDbAvailableForTest(bool value)
+    {
+        var original = DbAvailable;
+        DbAvailable = value;
+        return new Restore(() => DbAvailable = original);
+    }
+
+    private sealed class Restore(Action action) : IDisposable
+    {
+        private Action? _action = action;
+        public void Dispose() { _action?.Invoke(); _action = null; }
+    }
     public static RestGuard RestGuard { get; private set; } = null!;
     public static CloseBehaviorService CloseBehavior { get; private set; } = null!;
     /// <summary>浅色 / 深色 / 跟随系统主题服务（基于 Arc 主题机制，不自建资源字典）。</summary>
