@@ -40,11 +40,26 @@ public sealed partial class GameViewModel : ViewModelBase
     // 终局结算面板（类天天象棋的胜负遮罩）
     [ObservableProperty] private bool _showResult;
     [ObservableProperty] private bool _resultIsWin;
+    /// <summary>本局是和棋：结算面板用中性色显示标题。</summary>
+    [ObservableProperty] private bool _resultIsDraw;
+    /// <summary>本局玩家输了。与 <see cref="ResultIsDraw"/> 互斥——和棋不能显示成红色「没赢」。</summary>
+    [ObservableProperty] private bool _resultIsLoss;
     [ObservableProperty] private string _resultTitle = "";
     [ObservableProperty] private string _resultReason = "";
     // 提示功能：每局 3 次，后台算最佳着法并高亮，不改变棋局。
     [ObservableProperty] private int _hintRemaining = 3;
     [ObservableProperty] private bool _canHint = true;
+
+    // ---------------- 查看对方走法（第三期） ----------------
+    /// <summary>正在查看走法的对方棋子所在格；-1 表示没在查看。</summary>
+    private int _inspected = -1;
+    private int[] _inspectTargets = [];
+
+    /// <summary>
+    /// 当前局面是否允许协议和棋（双方评估差 ≤ 300 厘兵）。只读，供按钮文案与测试使用；
+    /// 按钮不禁用——不均衡时照样能点，由 <see cref="OfferDraw"/> 在面板里给出提示。
+    /// </summary>
+    public bool CanOfferDraw => _session.IsDrawOfferAllowed;
 
     // ---------------- 推演模式（第二期） ----------------
     /// <summary>推演副本：绝不调用 GameSession.ApplyMove，真实对局不受影响。</summary>
@@ -117,6 +132,9 @@ public sealed partial class GameViewModel : ViewModelBase
             LastMove = IsTrialMode ? null : _session.Moves.Count > 0 ? _session.Moves[^1].Move : null,
             CheckedKing = IsTrialMode ? -1 : king,
             HintMove = IsTrialMode ? null : _currentHint,
+            // 查看对方走法：与「选中己方子」互斥。推演中不显示，避免和试走落点混淆。
+            Inspected = IsTrialMode ? -1 : _inspected,
+            InspectTargets = IsTrialMode ? [] : _inspectTargets,
             IsTrialMode = IsTrialMode,
             TrialLastMove = IsTrialMode && _trialMoves.Count > 0 ? _trialMoves[^1] : null,
             TrialStepsLeft = IsTrialMode ? TrialStepsLeft : 0
@@ -171,6 +189,7 @@ public sealed partial class GameViewModel : ViewModelBase
     /// <summary>
     /// 点击棋盘格。判定逻辑在 <see cref="BoardClickResolver"/>（Core 层，有回归测试）：
     /// 先判合法落点，再判取消 / 切换，保证走向空格的着法不会被当成「取消选中」。
+    /// <para>点对方棋子只查看它的走法（紫色虚线），不落子；已选中己方子时点可吃的对方子仍然是吃子。</para>
     /// </summary>
     public void OnCellClicked(int index)
     {
@@ -178,25 +197,44 @@ public sealed partial class GameViewModel : ViewModelBase
         if (IsThinking || _session.IsOver) return;
         if (_session.SideToMove != _session.PlayerSide) return;
 
-        var click = BoardClickResolver.Resolve(_session.Board, _session.PlayerSide, Board.Selected, Board.LegalTargets, index);
+        var click = BoardClickResolver.Resolve(_session.Board, _session.PlayerSide, Board.Selected, Board.LegalTargets, index, allowInspect: true);
         switch (click.Action)
         {
             case BoardClickAction.Move:
+                ClearInspect();
                 ApplyPlayerMove(click.Move!.Value);
                 break;
             case BoardClickAction.Select:
+                // 选中己方子：查看对方走法的标记必须清掉，两种高亮不能同时存在。
+                ClearInspect();
                 SelectPiece(index, click.LegalTargets!);
                 break;
             case BoardClickAction.Deselect:
+                ClearInspect();
                 SyncBoard();
                 Hint = "";
                 break;
+            case BoardClickAction.Inspect:
+                // 只显示，不动棋局。对方子走不了时也选中它并提示，让孩子知道「这个子被憋住了」。
+                _inspected = index;
+                _inspectTargets = click.LegalTargets ?? [];
+                SyncBoard();
+                Hint = _inspectTargets.Length == 0 ? _content.Get("s2_inspect_none") : "";
+                break;
             default:
-                // 无选中时点空格，或点了吃不到的对方棋子。
-                Hint = Piece.SideOf(_session.Board[index]) == Side.None ? "点你自己的棋子"
-                    : Board.Selected >= 0 ? IllegalHint(Board.Selected, index) : "这是他的子";
+                // 无选中时点空格。
+                ClearInspect();
+                SyncBoard();
+                Hint = "点你自己的棋子";
                 break;
         }
+    }
+
+    /// <summary>清掉「查看对方走法」标记（走子 / 选中己方子 / 取消 / 开新局时调用）。</summary>
+    private void ClearInspect()
+    {
+        _inspected = -1;
+        _inspectTargets = [];
     }
 
     private void SelectPiece(int index, int[] targets)
@@ -204,21 +242,6 @@ public sealed partial class GameViewModel : ViewModelBase
         if (targets.Length == 0) { Hint = "这个子走不了"; return; }
         SyncBoard(index, targets);
         Hint = "";
-    }
-
-    private string IllegalHint(int from, int to)
-    {
-        var type = Piece.TypeOf(_session.Board[from]);
-        return type switch
-        {
-            PieceType.Knight => "马走日哦",
-            PieceType.Bishop => "象走田哦，中间不能有子",
-            PieceType.Advisor => "士只能在九宫里斜着走",
-            PieceType.King => "将只能走一格",
-            PieceType.Cannon => "炮要吃子，中间得隔一个",
-            PieceType.Pawn => "兵不能后退",
-            _ => "这样走不行"
-        };
     }
 
     /// <summary>
@@ -453,16 +476,20 @@ public sealed partial class GameViewModel : ViewModelBase
         var record = _main.FinishGame(_session, out var saved);
         _finishedGameId = record.Id;
         ShowResult = true;
-        ResultIsWin = _session.Status.Result != GameResult.Draw &&
-            (_session.Status.Result == GameResult.RedWin) == (_session.PlayerSide == Side.Red);
+        // 胜 / 负 / 和三档互斥，结算面板各用一种颜色。
+        ResultIsDraw = _session.Status.Result == GameResult.Draw;
+        ResultIsWin = !ResultIsDraw && (_session.Status.Result == GameResult.RedWin) == (_session.PlayerSide == Side.Red);
+        ResultIsLoss = !ResultIsDraw && !ResultIsWin;
         ResultTitle = ResultText();
         ResultReason = _session.Status.Reason switch
         {
             GameEndReason.Checkmate => "把对方将住了",
             GameEndReason.Stalemate => "对方没子可走了",
             GameEndReason.Resign => "这盘认输了",
+            GameEndReason.DrawAgreed => "你们商量好，这盘算和棋",
             GameEndReason.Repetition => "三次重复局面",
             GameEndReason.SixtyMoves => "太久没吃子",
+            GameEndReason.InsufficientMaterial => "两边都只剩下将士象",
             _ => "这盘结束了"
         };
         SaveStatus = saved
@@ -620,6 +647,33 @@ public sealed partial class GameViewModel : ViewModelBase
         _aiCts?.Cancel();
         _session.Resign();
         Finish();
+    }
+
+    /// <summary>
+    /// 提出和棋。只有局面均衡（双方评估差 ≤ 300 厘兵）对方才同意；否则对局继续并在面板内提示。
+    /// <para>
+    /// 不弹窗、不禁用按钮：孩子随时能点，点完立刻知道结果。和棋与胜负一样走 <see cref="Finish"/>，
+    /// 正常落库、进复盘、计入休息累计的一局。
+    /// </para>
+    /// </summary>
+    [RelayCommand]
+    private void OfferDraw()
+    {
+        if (IsTrialMode) { Hint = _content.Get("s2_trial_blocked"); return; }
+        if (IsThinking || _session.IsOver) return;
+        if (_session.SideToMove != _session.PlayerSide) return;
+
+        ClearInspect();
+        switch (_session.OfferDraw())
+        {
+            case GameSession.DrawOfferResult.Accepted:
+                Finish();
+                break;
+            case GameSession.DrawOfferResult.Declined:
+                Hint = _content.Get("s2_draw_declined");
+                SyncBoard();
+                break;
+        }
     }
 
     [RelayCommand]

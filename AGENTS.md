@@ -43,6 +43,13 @@ dotnet run --project tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release -- --
 - 困毙与将死在中国象棋里都判负，搜索里 `moves.Count == 0` 一律按输处理。测试断言“请将死”会失败。
 - 强制休息：**一次连续使用**（离开 ≤30 分钟且同一自然日）内累计 10 局或 45 分钟 → 休息 10 分钟。
   休息时长可在设置页改 5/10/15 分钟（长按 3 秒 + 二次确认）。不足 10 手的短局只累计时长、不计局数，也不消耗首局豁免。
+- **协议和棋是产品口径，不是规则**：`GameSession.DrawBalanceLimit = 300`（厘兵，闭区间）。双方静态评估差 ≤ 300 才允许和棋，
+  被拒绝时对局完全不变。中国象棋的协议和棋本是双方同意即可、无客观标准，这个阈值是防止孩子逆风时点和棋逃掉。
+  **和棋算一局**：休息累计不看 `IsComplete`，任意手数的和棋都计局数；`IsComplete`（≥10 手）只管难度自适应窗口。
+- **点对方棋子的判定顺序不可调换**：`BoardClickResolver.Resolve` 里落子判定必须先于 `Inspect`——
+  已选中己方子时点**可吃**的对方子必须是吃子，顺序反了所有吃子着法都走不出来。
+  查看落点放 `BoardRenderState.InspectTargets`，**不能并入** `LegalTargets`，否则点查看落点会被判成落子。
+  默认重载 `allowInspect: false`，闯关与复盘重下不启用查看。
 - 从数据库加载棋谱时，`MoveRecord.Mover` 必须用 `ply % 2 == 0 ? Side.Red : Side.Black` 推导（当前所有对局红先）。
   **绝不能写 `(Side)(ply % 2)`**：`Side` 是 Red=1/Black=-1/None=0，偶数手会变成 None、黑方永不出现，
   复盘会把 AI 的着法当成玩家的、执黑玩家关键点恒为 0。

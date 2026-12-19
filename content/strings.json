@@ -90,5 +90,9 @@
   "s2_trial_exited": "推演结束了，棋盘回到原来的样子。",
   "s2_trial_steps": "还能试走 {0} 步",
   "s2_trial_exhausted": "试走用完了，撤销一步再试试",
-  "s2_trial_blocked": "推演中不能悔棋，先退出推演"
+  "s2_trial_blocked": "推演中不能悔棋，先退出推演",
+  "s2_draw_offer": "求和",
+  "s2_draw_declined": "他不同意和棋，这盘还有得下",
+  "s2_draw_accepted": "和棋",
+  "s2_inspect_none": "这个子暂时走不了"
 }

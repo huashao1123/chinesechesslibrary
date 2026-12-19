@@ -35,7 +35,11 @@
                             <TextBlock Text="{Binding ResultTitle}" FontSize="40" FontWeight="Bold"
                                        HorizontalAlignment="Center"
                                        Foreground="{arc:ArcDesignTokenResource Danger}"
-                                       IsVisible="{Binding !ResultIsWin}" />
+                                       IsVisible="{Binding ResultIsLoss}" />
+                            <TextBlock Text="{Binding ResultTitle}" FontSize="40" FontWeight="Bold"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{arc:ArcDesignTokenResource Accent}"
+                                       IsVisible="{Binding ResultIsDraw}" />
                             <TextBlock Text="{Binding ResultReason}" FontSize="16"
                                        HorizontalAlignment="Center"
                                        Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
@@ -152,6 +156,8 @@
                                     Variant="Ghost" HorizontalAlignment="Stretch" />
                         <arc:Button Content="返回主页" Command="{Binding ExitGameCommand}"
                                     Variant="Ghost" HorizontalAlignment="Stretch" />
+                        <arc:Button Content="求和" Command="{Binding OfferDrawCommand}"
+                                    Variant="Secondary" HorizontalAlignment="Stretch" />
                         <arc:Button Content="认输" Command="{Binding ResignCommand}"
                                     Variant="Danger" HorizontalAlignment="Stretch" />
                     </StackPanel>

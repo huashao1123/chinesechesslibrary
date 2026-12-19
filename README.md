@@ -15,6 +15,8 @@ Windows 桌面、**纯离线**的儿童中国象棋人机对弈客户端（应�
 | 规则引擎（走法生成、终局判定、FEN、Zobrist、重复检测） | ✅ 完成，perft 1–4 精确匹配（初始局面 + Position 2），depth5 仅测吞吐 |
 | AI 引擎（四档难度、alpha-beta、人类失误注入、杀棋求解） | ✅ 完成 |
 | 对局流程（点击解析、悔棋归因、断点续局、每手落库） | ✅ 完成 |
+| 查看对方走法（点对方棋子显示它能走到哪，不落子） | ✅ 完成（第三期） |
+| 协议和棋（局面均衡才可和，和棋算一局） | ✅ 完成（第三期） |
 | SQLite 持久化（迁移 v1→v5、自动备份、数据导出） | ✅ 完成 |
 | Avalonia UI（S1–S7 七屏 + 托盘 + 主题切换） | ✅ 完成 |
 | 复盘分析（关键点挑选、建议着法、分类文案） | ✅ 完成 |
@@ -59,12 +61,12 @@ dotnet run --project tools/PuzzleVerifier/PuzzleVerifier.csproj -c Release -- --
 
 ```powershell
 # 生成 portable zip + MSI 安装包，产物在 dist/
-powershell -ExecutionPolicy Bypass -File tools/package.ps1 -Version 1.1.0
+powershell -ExecutionPolicy Bypass -File tools/package.ps1 -Version 1.2.0
 ```
 
 产物：
-- `dist/ChineseChess-1.1.0-portable-win-x64.zip`：解压即用，自包含单文件 exe（约 46 MB）。
-- `dist/ChineseChess-1.1.0-win-x64.msi`：per-user 安装（无需管理员），开始菜单 + 可选桌面快捷方式。
+- `dist/ChineseChess-1.2.0-portable-win-x64.zip`：解压即用，自包含单文件 exe（约 46 MB）。
+- `dist/ChineseChess-1.2.0-win-x64.msi`：per-user 安装（无需管理员），开始菜单 + 可选桌面快捷方式。
 
 打 `v*` 标签并推送时，`.github/workflows/release.yml` 会自动构建两个产物并挂到 GitHub Release。
 
@@ -122,6 +124,8 @@ chinesechess/
 - **棋盘**：`sbyte[90]`，`index = row*9 + col`；**row 0 是黑方底线，row 9 是红方底线**；符号即颜色（正红负黑），绝对值即棋种。走子用 `MakeMove/UnmakeMove` 原地回退，**不克隆棋盘**。
 - **终局判定优先级**：无合法走法（将死 / 困毙，都判负）→ 子力不足 → 120 ply 无吃子 → 三次重复（长将优先判负）。
 - **悔棋**：每局固定 3 次，必选原因（看漏 / 算错 / 点错），终局后无效。
+- **求和**：双方静态评估差 ≤ 300 厘兵（约一匹马）才同意和棋，否则对局继续、只在面板提示。和棋算一局。
+- **点对方棋子**：只显示它能走到哪里（紫色虚线），不落子。已选中己方子时点可吃的对方子仍然是吃子。
 - **难度自适应**：仅统计完整对局且未跳过复盘；连赢 3 盘且平均失误 < 2 → 升一档并告知；连输 2 盘 → 降一档不告知；手动选择永远优先。
 - **强制休息**：首局免休息；此后一次连续使用内累计满 10 局 **或** 累计对局时长满 45 分钟 → 休息 10 分钟，休息页硬锁不可跳过。设置页可改休息时长（5/10/15 分钟，长按 3 秒 + 二次确认）。
 - **关闭主窗口**：每次询问 / 直接退出 / 最小化到托盘，可记住选择。

@@ -102,6 +102,46 @@ public sealed class GameSession
     }
 
     /// <summary>
+    /// 协议和棋请求的判定结果。
+    /// </summary>
+    public enum DrawOfferResult
+    {
+        /// <summary>对方同意，对局以和棋结束。</summary>
+        Accepted,
+        /// <summary>局面差距太大，对方不同意和棋，对局继续。</summary>
+        Declined,
+        /// <summary>对局已结束，请求无效。</summary>
+        NotApplicable
+    }
+
+    /// <summary>
+    /// 局面均衡阈值（厘兵）。双方静态评估差的绝对值不超过它，才视为「势均力敌」、允许协议和棋。
+    /// <para>
+    /// 300 厘兵约等于一匹马。这是产品口径而不是规则：中国象棋的协议和棋本是双方同意即可，
+    /// 没有客观标准；这里给 AI 一个「同意与否」的依据，避免孩子一逆风就点和棋逃掉。
+    /// </para>
+    /// </summary>
+    public const int DrawBalanceLimit = 300;
+
+    /// <summary>
+    /// 当前局面是否允许协议和棋：双方静态评估差的绝对值 ≤ <see cref="DrawBalanceLimit"/>。
+    /// </summary>
+    public bool IsDrawOfferAllowed
+        => !IsOver && Math.Abs(Evaluation.Evaluate(Board, Side.Red)) <= DrawBalanceLimit;
+
+    /// <summary>
+    /// 向对手提出和棋。只有局面均衡（<see cref="IsDrawOfferAllowed"/>）时对方才同意；
+    /// 否则对局继续，返回 <see cref="DrawOfferResult.Declined"/>。
+    /// </summary>
+    public DrawOfferResult OfferDraw()
+    {
+        if (IsOver) return DrawOfferResult.NotApplicable;
+        if (!IsDrawOfferAllowed) return DrawOfferResult.Declined;
+        Status = new GameStatus(GameResult.Draw, GameEndReason.DrawAgreed);
+        return DrawOfferResult.Accepted;
+    }
+
+    /// <summary>
     /// 悔棋：回退 2 手（AI + 玩家），回到玩家该走的局面。固定 3 次、必选原因、终局后无效。
     /// <para>
     /// 必须有 ≥2 份快照：每手落子前各存一份，回退 2 手就是连续弹出 2 份并把棋盘恢复到

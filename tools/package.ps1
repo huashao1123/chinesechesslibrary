@@ -1,7 +1,7 @@
 ﻿# 一键打包：发布单文件 → 生成 portable zip → 生成 MSI 安装包。
-# 用法：powershell -ExecutionPolicy Bypass -File tools/package.ps1 [-Version 1.1.0]
+# 用法：powershell -ExecutionPolicy Bypass -File tools/package.ps1 [-Version 1.2.0]
 param(
-    [string]$Version = "1.1.0"
+    [string]$Version = "1.2.0"
 )
 
 $ErrorActionPreference = "Stop"

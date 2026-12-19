@@ -1,5 +1,5 @@
 ﻿# 发布脚本：生成 Windows x64 自包含单文件，并清理调试符号。
-# 用法：powershell -ExecutionPolicy Bypass -File tools/publish.ps1 [-Version 1.1.0]
+# 用法：powershell -ExecutionPolicy Bypass -File tools/publish.ps1 [-Version 1.2.0]
 param(
     [string]$Version = ""
 )

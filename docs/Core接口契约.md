@@ -1,6 +1,6 @@
 # Core 接口契约
 
-> 版本：v1.0　日期：2026-12-03
+> 版本：v1.1　日期：2026-12-19（第三期：补录 §9.1 协议和棋 / 查看对方走法，修正 `GameEndReason` 漏写的 `LongCheck` 与 `Referee.Evaluate` 的 `RuleContext` 重载）
 > 范围：`ChineseChess.Core` 对外公开的类型与方法。**只写签名与语义，不写实现细节。**
 > 用途：`App`（UI）与 `Core`（规则/引擎/存储）是两条线，签名是唯一对接点。先定签名，两边才能并行。
 
@@ -154,7 +154,7 @@ public enum GameResult { Ongoing = 0, RedWin = 1, BlackWin = 2, Draw = 3 }
 public enum GameEndReason
 {
     None = 0, Checkmate = 1, Stalemate = 2, Resign = 3,
-    DrawAgreed = 4, Repetition = 5, SixtyMoves = 6, InsufficientMaterial = 7
+    DrawAgreed = 4, Repetition = 5, SixtyMoves = 6, InsufficientMaterial = 7, LongCheck = 8
 }
 
 public readonly record struct GameStatus(GameResult Result, GameEndReason Reason)
@@ -165,9 +165,13 @@ public readonly record struct GameStatus(GameResult Result, GameEndReason Reason
 public static class Referee
 {
     public static GameStatus Evaluate(Board board, Side sideToMove);
+    public static GameStatus Evaluate(Board board, Side sideToMove, in RuleContext ctx);   // 完整 6 类终局
     public static bool IsInsufficientMaterial(Board board);
 }
 ```
+
+> `LongCheck`（长将判负）与带 `RuleContext` 的重载在 M1 已实现（E4），此处补录；之前漏写。
+> `DrawAgreed` 由 `GameSession.OfferDraw` 产生，见 §9.1。
 
 **契约**
 - `Evaluate` 只在**该方无合法走法**时返回非 Ongoing；有走法一律 Ongoing
@@ -381,6 +385,45 @@ public sealed class AppStateMachine
 | `IReviewAnalyzer`（复盘分析：关键点、错误分类、话术） | **M1 中段接线时定，见开发计划 M2-1**（M2 实现） |
 
 **一条纪律**：`Core` 里的类型一旦被 `App` 引用，改签名就要两边改。所以上述类型**等 M1 真正接线时按开发计划定稿**；定稿后须同步本契约与 App 两侧。
+
+### 9.1 协议和棋与查看对方走法（第三期，已定稿）
+
+`GameSession` 早已落地（走子 / 悔棋 / 认输 / 断点续局），不再属于「尚未定义」。本节只补录第三期新增的成员。
+
+```csharp
+public sealed class GameSession
+{
+    public const int DrawBalanceLimit = 300;            // 厘兵
+
+    public enum DrawOfferResult { Accepted, Declined, NotApplicable }
+
+    bool IsDrawOfferAllowed { get; }                    // !IsOver && |Evaluate(Red)| <= DrawBalanceLimit
+    DrawOfferResult OfferDraw();
+}
+```
+
+**契约**
+- `IsDrawOfferAllowed` 是**产品口径**而不是规则：中国象棋的协议和棋本是双方同意即可、没有客观标准。这里用「双方静态评估差 ≤ 300 厘兵（约一匹马）」作为 AI 同意与否的依据，避免孩子一逆风就点和棋逃掉。阈值是闭区间（300 允许、400 拒绝）。
+- 均衡判定按**红方视角取绝对值**，与玩家执哪方无关：红方占优 400 时，执红与执黑都不允许和棋。
+- `OfferDraw()`：局面均衡 → `Accepted`，`Status = (Draw, DrawAgreed)`；不均衡 → `Declined`，**对局状态完全不变**；已终局 → `NotApplicable`，不覆盖已有的终局原因。
+- 协议和棋不需要数据库改动：`games.result = 3`、`end_reason = "draw_agreed"`，映射早已预留。
+- 「和棋也算一局」：休息累计走 `MainViewModel.SettleGame(completed: true)`，**不看 `IsComplete`**，所以任意手数的和棋都计一局。`IsComplete`（≥10 手）只影响难度自适应窗口——短和棋不进窗口，这与「不足 10 手不算完整对局」的既有口径一致。
+
+```csharp
+public enum BoardClickAction { Move, Select, Deselect, Inspect, Rejected }
+
+public static class BoardClickResolver
+{
+    // 默认重载：allowInspect = false，闯关 / 复盘重下保持原行为（点对方棋子 → Rejected）
+    public static BoardClickResult Resolve(Board board, Side side, int selected, ReadOnlySpan<int> legalTargets, int index);
+    public static BoardClickResult Resolve(Board board, Side side, int selected, ReadOnlySpan<int> legalTargets, int index, bool allowInspect);
+}
+```
+
+**契约**
+- 判定顺序不可调换：**落子 → 取消 / 切换 → 查看对方 → 拒绝**。`Inspect` 必须排在落子之后：已选中己方棋子时，点**可吃**的对方子仍返回 `Move`；只有**吃不到**的对方子才返回 `Inspect`。顺序反了会让所有吃子着法都走不出来。
+- `Inspect` 的 `LegalTargets` 是**对方自己走**的合法落点，`Move` 恒为 `null`。调用方只用于显示，**绝不能**把它并入玩家的落点集合，否则下一次点击会被判成落子（`BoardRenderState.InspectTargets` 与 `LegalTargets` 是两个独立字段，就是这个原因）。
+- `allowInspect` 默认 `false`：闯关与复盘「我来试试」要求孩子自己算，不启用查看。
 
 ### 复盘分析口径（已定稿）
 

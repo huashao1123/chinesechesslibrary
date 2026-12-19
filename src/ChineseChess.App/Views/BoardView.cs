@@ -10,19 +10,22 @@ namespace ChineseChess.App.Views;
 /// <summary>棋盘两套配色（浅色 / 深色）。集中定义，避免散落在 Render 里。</summary>
 internal sealed record BoardPalette(
     Color Grid, Color Muted, Color Text, Color Red, Color Black, Color Accent,
-    Color LastMoveFrom, Color LastMoveTo, Color Hint, Color PieceBackground, Color CheckOverlay)
+    Color LastMoveFrom, Color LastMoveTo, Color Hint, Color PieceBackground, Color CheckOverlay,
+    Color Inspect)
 {
     public static readonly BoardPalette Light = new(
         Color.Parse("#8A7A66"), Color.Parse("#F0E6D2"), Color.Parse("#5C4A38"),
         Color.Parse("#C62828"), Color.Parse("#212121"), Color.Parse("#1976D2"),
         Color.Parse("#9E9E9E"), Color.Parse("#EF6C00"), Color.Parse("#2E7D32"),
-        Colors.White, Color.Parse("#33C62828"));
+        Colors.White, Color.Parse("#33C62828"),
+        Color.Parse("#8E24AA"));
 
     public static readonly BoardPalette Dark = new(
         Color.Parse("#6B5F52"), Color.Parse("#2B2622"), Color.Parse("#CBBFAF"),
         Color.Parse("#EF5350"), Color.Parse("#E0DCD6"), Color.Parse("#64B5F6"),
         Color.Parse("#757575"), Color.Parse("#FFB74D"), Color.Parse("#81C784"),
-        Color.Parse("#3A332D"), Color.Parse("#66EF5350"));
+        Color.Parse("#3A332D"), Color.Parse("#66EF5350"),
+        Color.Parse("#CE93D8"));
 }
 
 /// <summary>
@@ -112,6 +115,9 @@ public sealed class BoardView : Control
         var lastMoveFromBrush = new SolidColorBrush(palette.LastMoveFrom);
         var lastMoveToBrush = new SolidColorBrush(palette.LastMoveTo);
         var hintBrush = new SolidColorBrush(palette.Hint);
+        // 查看对方走法用独立紫色：既不是己方选中的蓝，也不是可吃目标的蓝环，孩子一眼能分清「这是他能走的」。
+        // 色值归 BoardPalette 统一管理，深色主题用更亮的浅紫以保证对比度。
+        var inspectBrush = new SolidColorBrush(palette.Inspect);
         var pieceBg = new SolidColorBrush(palette.PieceBackground);
         var checkOverlay = new SolidColorBrush(palette.CheckOverlay);
 
@@ -190,6 +196,19 @@ public sealed class BoardView : Control
             var dp = Position(_dragTarget, size);
             context.FillRectangle(new SolidColorBrush(Color.Parse("#551976D2")),
                 new Rect(dp.X - size * 0.45, dp.Y - size * 0.45, size * 0.9, size * 0.9));
+        }
+        // 查看对方走法：虚线圆环 + 虚线选中框，和己方选中的蓝色实线明显区分。
+        // 落点是空格画小虚线圆，有子（对方自己的子或玩家的子）画包住棋子的虚线环。
+        if (state.Inspected >= 0)
+        {
+            DrawSquare(context, state.Inspected, size, new Pen(inspectBrush, 3, DashStyle.Dash));
+            foreach (var t in state.InspectTargets)
+            {
+                if (t < 0 || t >= state.Cells.Length) continue;
+                var ip = Position(t, size);
+                var ir = state.Cells[t] == 0 ? size * 0.13 : size * 0.48;
+                context.DrawEllipse(null, new Pen(inspectBrush, 2, DashStyle.Dash), ip, ir, ir);
+            }
         }
         foreach (var s in state.ThreatSquares) DrawSquare(context, s, size, new Pen(lastMoveToBrush, 2));
         foreach (var s in state.SuggestedSquares) DrawEllipseOutline(context, s, size, hintBrush);
