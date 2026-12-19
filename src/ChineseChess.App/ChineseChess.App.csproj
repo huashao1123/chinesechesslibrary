@@ -39,6 +39,9 @@
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="TKCode.Arc" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <!-- 显式引用以钉死版本：不写这行时 SDK 会隐式引入下限开放的版本，导致 lock 漂移（见 Directory.Packages.props）。
+         只有会发布 trimmed/单文件的应用需要它，所以只加在 App 项目。 -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ChineseChess.Core\ChineseChess.Core.csproj" />

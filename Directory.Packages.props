@@ -11,6 +11,12 @@
     <PackageVersion Include="TKCode.Arc" Version="1.3.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <!-- ILLink.Tasks 本来由 .NET SDK 隐式引入，版本范围是下限开放的 [x, )，跟 runner 的 SDK 补丁走。
+         runner 一升 SDK 就会解析到更新的补丁版，与 packages.lock.json 冲突（NU1004），CI/发布必然挂。
+         这里显式钉死版本，盖掉 SDK 的隐式下限，让 lock 文件真正可复现。
+         必须写成 [a, a] 这种精确范围：只写 "10.0.15" 会被当成最低版本 [10.0.15, )，等于没钉。
+         升级 .NET 补丁时这里要跟着一起改，并重新生成 lock。 -->
+    <PackageVersion Include="Microsoft.NET.ILLink.Tasks" Version="[10.0.15, 10.0.15]" />
     <PackageVersion Include="MSTest" Version="4.2.3" />
     <!-- 安装包（WiX v5） -->
     <PackageVersion Include="WixToolset.UI.wixext" Version="5.0.2" />
