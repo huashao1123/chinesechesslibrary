@@ -87,7 +87,6 @@
 
                         <!-- 非法走子提示：面板内一行字，不弹窗 -->
                         <TextBlock Text="{Binding Hint}" Classes="hint" MinHeight="22" />
-                        <TextBlock Text="{Binding SaveStatus}" Classes="muted" MinHeight="18" />
 
                         <Separator Margin="0,4" />
 
@@ -110,6 +109,15 @@
                                 <TextBlock Text="{Binding OpponentSideText}" FontSize="16" />
                             </StackPanel>
                         </Grid>
+
+                        <!-- 保存状态：每手自动落库，常驻一行小字；存不下来时变红，不需要孩子点按钮去查 -->
+                        <Border IsVisible="{Binding SaveFailed}" CornerRadius="8" Padding="10,6" Margin="0,-4,0,0"
+                                Background="{arc:ArcDesignTokenResource DangerSubtle}">
+                            <TextBlock Text="{Binding SaveStatus}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                       Foreground="{arc:ArcDesignTokenResource Danger}" />
+                        </Border>
+                        <TextBlock Text="{Binding SaveStatus}" Classes="muted" FontSize="12" Margin="0,-4,0,0"
+                                   IsVisible="{Binding !SaveFailed}" />
 
                         <Separator Margin="0,4" />
 
@@ -150,8 +158,6 @@
                                     IsVisible="{Binding CanUndoReal}"
                                     Command="{Binding RequestUndoCommand}"
                                     Variant="Secondary" HorizontalAlignment="Stretch" />
-                        <arc:Button Content="查看保存状态" Command="{Binding SaveGameCommand}"
-                                    Variant="Ghost" HorizontalAlignment="Stretch" />
                         <arc:Button Content="结束并重新开局" Command="{Binding RestartCommand}"
                                     Variant="Ghost" HorizontalAlignment="Stretch" />
                         <arc:Button Content="返回主页" Command="{Binding ExitGameCommand}"

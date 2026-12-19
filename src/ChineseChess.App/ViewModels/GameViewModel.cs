@@ -14,6 +14,11 @@ public sealed partial class GameViewModel : ViewModelBase
 {
     private readonly MainViewModel _main;
     private readonly GameSession _session;
+    /// <summary>
+    /// 当前对局（仅程序集内可见，主要供测试读取 id / 手数 / 终局状态）。
+    /// 不设为 public：GameSession.ApplyMove 是公开的，外部拿到它就能绕过本类的守卫直接改局面。
+    /// </summary>
+    internal GameSession Session => _session;
     private readonly EngineService _engine;
     private readonly GameRepository _games;
     private readonly ContentProvider _content;
@@ -36,7 +41,43 @@ public sealed partial class GameViewModel : ViewModelBase
     [ObservableProperty] private string _playerSideText = "红方";
     [ObservableProperty] private string _opponentSideText = "黑方";
     [ObservableProperty] private string _elapsedText = "00:00";
+
+    // ---------------- 保存状态（常驻小字） ----------------
+    /// <summary>
+    /// 面板上常驻的保存状态。每手走完自动落库，所以正常时一直是「已保存 · 第 N 手」；
+    /// 某一手没写进库时变成「这盘暂时存不下来」，并<b>保持到对局结束</b>。
+    /// </summary>
     [ObservableProperty] private string _saveStatus = "";
+    /// <summary>本局是否有一手没写进数据库。一旦置位就不清除：中间丢过的手不会因为后面写成功而补回来。</summary>
+    [ObservableProperty] private bool _saveFailed;
+
+    /// <summary>
+    /// 真正写进数据库的手数。与 <see cref="GameSession.MoveCount"/>（内存手数）分开记：
+    /// 某手落库失败后内存仍会往前走，只有这个数才代表「库里到底存到第几手」。
+    /// </summary>
+    private int _persistedMoveCount;
+
+    /// <summary>真正写进库的手数（只读，供测试校验「显示的 N 是已存手数而不是内存手数」）。</summary>
+    internal int PersistedMoveCountForTest => _persistedMoveCount;
+
+    /// <summary>按当前状态刷新常驻的保存状态。</summary>
+    private void RefreshSaveStatus()
+    {
+        if (SaveFailed)
+        {
+            SaveStatus = _content.Get("db_write_fail");
+            return;
+        }
+        // 终局后棋谱已整体落库，不再逐手计数。
+        if (_session.IsOver)
+        {
+            SaveStatus = _content.Get("s2_saved_final");
+            return;
+        }
+        SaveStatus = _session.MoveCount == 0
+            ? _content.Get("s2_saved_none")
+            : string.Format(_content.Get("s2_saved_n"), _persistedMoveCount);
+    }
     // 终局结算面板（类天天象棋的胜负遮罩）
     [ObservableProperty] private bool _showResult;
     [ObservableProperty] private bool _resultIsWin;
@@ -90,6 +131,13 @@ public sealed partial class GameViewModel : ViewModelBase
     partial void OnCanHintChanged(bool value) => OnPropertyChanged(nameof(CanHintReal));
 
     private readonly System.Diagnostics.Stopwatch _elapsed = System.Diagnostics.Stopwatch.StartNew();
+    /// <summary>
+    /// 续局前这一局已经花掉的时间（离开过首页 / 跨进程重启）。计时器从 0 重新开始，所以总量 = 这个 + 计时器。
+    /// 不接上它，「下几手 → 返回主页 → 继续」就能让对局时间永远不涨，45 分钟的休息阈值形同虚设。
+    /// </summary>
+    private readonly TimeSpan _previousElapsed;
+    /// <summary>这一局到目前为止的总在线时长（含续局前的部分）。</summary>
+    private TimeSpan TotalElapsed => _previousElapsed + _elapsed.Elapsed;
     // 对局时间必须由独立定时器每秒驱动；只在走子后的 SyncBoard 里赋值会让数字静止。
     private readonly DispatcherTimer _clock;
 
@@ -102,12 +150,14 @@ public sealed partial class GameViewModel : ViewModelBase
         _games = games;
         _content = content;
         _sound = sound;
+        _previousElapsed = TimeSpan.FromSeconds(main.PlayedSecondsOfGame(session.Id));
         OpponentName = session.Level.Name;
         PlayerSideText = session.PlayerSide == Side.Red ? "红方" : "黑方";
         OpponentSideText = session.PlayerSide == Side.Red ? "黑方" : "红方";
         _clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _clock.Tick += (_, _) => RefreshElapsed();
         _clock.Start();
+        RefreshSaveStatus();
         SyncBoard();
 
         if (_session.SideToMove != _session.PlayerSide) _ = ThinkAndPlayAsync();
@@ -165,9 +215,9 @@ public sealed partial class GameViewModel : ViewModelBase
             _elapsed.Stop();
             _clock.Stop();
         }
-        ElapsedText = FormatElapsed(_elapsed.Elapsed);
+        ElapsedText = FormatElapsed(TotalElapsed);
         // 每 tick 把累计在线时长报给主 VM，供休息阈值判定（不再用 UtcNow - StartedAtUtc）。
-        _main.ReportGameplaySeconds((int)_elapsed.Elapsed.TotalSeconds);
+        _main.ReportGameplaySeconds((int)TotalElapsed.TotalSeconds);
     }
 
     /// <summary>已用时间 → MM:SS，超过一小时用 HH:MM:SS。</summary>
@@ -492,9 +542,9 @@ public sealed partial class GameViewModel : ViewModelBase
             GameEndReason.InsufficientMaterial => "两边都只剩下将士象",
             _ => "这盘结束了"
         };
-        SaveStatus = saved
-            ? $"已保存 · 第 {_session.MoveCount} 手"
-            : _content.Get("db_write_fail");
+        // 终局落库失败才算失败；进行中已经存不下来的局，不能在这里被覆盖成「已保存」。
+        if (!saved) SaveFailed = true;
+        RefreshSaveStatus();
         _clock.Stop();
     }
 
@@ -598,13 +648,17 @@ public sealed partial class GameViewModel : ViewModelBase
         // 此时内存已回退、库未回退，提示用户这一手没记进库，后续落库仍按内存手数继续。
         try
         {
+            // 第二个参数就是回退后的手数（Undo 内部 SET move_count = $ply），成功后库里与内存重新一致。
             _games.Undo(_session.Id, _session.MoveCount, r, DateTime.UtcNow);
+            _persistedMoveCount = _session.MoveCount;
+            RefreshSaveStatus();
         }
         catch (Exception ex)
         {
             AppLog.Error(ex, "悔棋落库失败");
-            SaveStatus = _content.Get("db_write_fail");
-            Hint = SaveStatus;
+            // 内存已回退、库没回退：从这一刻起库里与实际对局不一致，按「存不下来」处理并保持到对局结束。
+            SaveFailed = true;
+            RefreshSaveStatus();
         }
         _ = removed;
         SyncBoard();
@@ -616,28 +670,20 @@ public sealed partial class GameViewModel : ViewModelBase
     [RelayCommand]
     private void CancelUndo() => ShowUndoReason = false;
 
-    /// <summary>保存当前局面：着法已在每步落库，这里只更新快照并给出可见反馈。</summary>
-    [RelayCommand]
-    private void SaveGame()
-    {
-        // 不调用 Finish()：那会把未终局的对局标记为已结束并触发复盘/休息流程。
-        // 这里没有任何会抛异常的操作，不需要 try/catch 包一层假的「存不下来」。
-        SaveStatus = $"已保存 · 第 {_session.MoveCount} 手";
-        Hint = SaveStatus;
-    }
-
     /// <summary>
-    /// 重新开局：先按退出规则结束当前对局（手数 ≥10 记为认输），再走复盘 / 休息流程。
+    /// 结束并重新开局：这一盘**按认输结束**（不管多少手），再走正常的结算 → 复盘 → 休息流程。
+    /// <para>
+    /// 和「返回主页」的区别：返回主页是保留对局、以后能接着下；这里是明确放弃这一盘。
     /// 不能直接 StartNewGame——Playing 状态下状态机禁止开新局，且会绕过休息硬锁。
+    /// </para>
     /// </summary>
     [RelayCommand]
     private void Restart()
     {
         ExitTrial();
-        Hint = _session.MoveCount >= 10
-            ? "这盘会先记成认输，歇一会儿再开新局"
-            : "这盘还没开始，先回到首页再开新局";
-        ExitGame();
+        _aiCts?.Cancel();
+        _session.Resign();
+        Finish();
     }
 
     [RelayCommand]
@@ -689,21 +735,16 @@ public sealed partial class GameViewModel : ViewModelBase
             else _main.ApplyRestDecision(notice: null);
             return;
         }
-        if (_session.MoveCount >= 10) { _session.Resign(); Finish(); }
-        else
-        {
-            // 短局（<10 手）按产品口径「不算一局」：删掉落库记录，否则首页的 ResumeUnfinished
-            // 会把它当成未完成对局永久捡回来，孩子再也开不了新局。删除失败也不能挡住退出。
-            try { _games.Delete(_session.Id); }
-            catch (Exception ex) { AppLog.Error(ex, "删除未成局记录失败"); }
 
-            // 短局只累计在线时长、不计局数，也不消耗首局豁免；达到阈值则进休息页。
-            if (!_main.RecordAbandonedGame(_session.Id, (int)_elapsed.Elapsed.TotalSeconds)) _main.ShowHome();
-        }
+        // 未终局：对局原样保留（什么都不删、不判负），回首页后可以「继续上次对局」。
+        // 这一次离开不结算休息累计——对局还没结束，等它真正结束时再结算，避免同一局被算两次。
+        // 但已花的时间要记下来，续局时接上，否则「下几手就返回再继续」能把 45 分钟阈值绕过去。
+        ClearInspect();
+        _main.LeaveGameKeepingResumable(_session.Id, (int)TotalElapsed.TotalSeconds);
     }
 
     /// <summary>
-    /// 落库一手。失败时给可见反馈（SaveStatus / Hint）并返回 false，不抛异常炸掉对局页。
+    /// 落库一手。失败时置位 <see cref="SaveFailed"/>（常驻小字随之变成「存不下来」）并返回 false，不抛异常炸掉对局页。
     /// 调用方不据此中断对局：跳过 AI 思考会让棋盘卡死，比「这一手没记进库」严重得多。
     /// </summary>
     private bool TryAppendMove(Guid gameId, MoveRecord move)
@@ -711,13 +752,18 @@ public sealed partial class GameViewModel : ViewModelBase
         try
         {
             _games.AppendMove(gameId, move);
+            // 只有「紧接在已存序列之后」的一手才让已存手数前进。中间若有一手没存上，
+            // 后面的手即使写成功，库里也是缺了一块的，计数必须停住，不能追平内存手数把缺口盖掉。
+            if (move.Ply == _persistedMoveCount) _persistedMoveCount = move.Ply + 1;
+            RefreshSaveStatus();
             return true;
         }
         catch (Exception ex)
         {
             AppLog.Error(ex, "落库失败");
-            SaveStatus = _content.Get("db_write_fail");
-            Hint = SaveStatus;
+            // 置位后不再清除：中间丢掉的手不会因为后面写成功而补回来，必须让孩子 / 家长一直看得到。
+            SaveFailed = true;
+            RefreshSaveStatus();
             return false;
         }
     }

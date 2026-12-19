@@ -4,6 +4,13 @@
   "home_first": "开始第一局",
   "home_new": "开始新的一局",
   "home_choose": "选个对手",
+  "home_switch": "换个对手",
+  "home_discard_title": "上一盘还没下完",
+  "home_discard_who": "{0}下到了第 {1} 手",
+  "home_discard_body_long": "你和{0}。现在开新的一局，那一盘会记成认输，出现在棋谱里。",
+  "home_discard_body_short": "你和{0}。现在开新的一局，那一盘就不会留下了。",
+  "home_discard_cancel": "先不下新的",
+  "home_discard_ok": "开新的一局",
   "home_games": "我的棋谱",
   "home_puzzles": "杀法闯关",
   "home_settings": "设置",
@@ -94,5 +101,8 @@
   "s2_draw_offer": "求和",
   "s2_draw_declined": "他不同意和棋，这盘还有得下",
   "s2_draw_accepted": "和棋",
-  "s2_inspect_none": "这个子暂时走不了"
+  "s2_inspect_none": "这个子暂时走不了",
+  "s2_saved_none": "每走一步都会自动保存",
+  "s2_saved_n": "已保存 · 第 {0} 手",
+  "s2_saved_final": "棋谱已保存"
 }

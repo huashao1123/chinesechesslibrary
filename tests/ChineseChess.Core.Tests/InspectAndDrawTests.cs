@@ -52,11 +52,13 @@ public sealed class InspectAndDrawTests
     /// <summary>
     /// 建一个对局页 VM，并把状态机推到 Playing（FinishGame 要求当前状态是 Playing，否则会跳过落库与结算）。
     /// <para>
-    /// 测试宿主没有初始化 Avalonia，<see cref="ContentProvider"/> 读不到嵌入的 strings.json，
-    /// <c>Get()</c> 会回退成 key 本身——所以文案断言一律比对 key，不比对中文。
+    /// <b>文案断言要与 <c>content.Get(key)</c> 比，不能写死 key、也不能写死中文。</b>
+    /// 测试宿主没有 Avalonia 应用、<c>AssetLoader</c> 未注册，<c>ContentProvider.TryLoadEmbedded</c> 会静默失败，
+    /// 字典只来自 <c>%LocalAppData%\ChineseChess\content\strings.json</c> 这份<b>本机本地副本</b>：
+    /// 副本里有旧 key 就返回中文，新增的 key 则回退成 key 本身——结果取决于这台机器的副本是哪一版。
     /// </para>
     /// </summary>
-    private static (GameViewModel vm, GameSession session, MainViewModel main, GameRepository games) Create(
+    private static (GameViewModel vm, GameSession session, MainViewModel main, GameRepository games, ContentProvider content) Create(
         string fen = Fen.Initial, Side playerSide = Side.Red)
     {
         var scope = new Scope();
@@ -70,7 +72,7 @@ public sealed class InspectAndDrawTests
         games.Create(session.ToGameRecord(AiLevel.Master.Name));
         main.Machine.TransitionTo(AppState.Playing);
         var vm = new GameViewModel(main, session, new EngineService(), games, content, new SoundService());
-        return (vm, session, main, games);
+        return (vm, session, main, games, content);
     }
 
     private static int Sq(int row, int col) => Board.Index(row, col);
@@ -99,7 +101,7 @@ public sealed class InspectAndDrawTests
     [TestMethod]
     public void CI2_Inspect_NeverMoves_RealBoardUntouched()
     {
-        var (vm, session, _, _) = Create();
+        var (vm, session, _, _, _) = Create();
         var before = session.Board.Clone();
 
         vm.OnCellClicked(Sq(2, 1));   // 点黑炮
@@ -112,7 +114,7 @@ public sealed class InspectAndDrawTests
     [TestMethod]
     public void CI3_Inspect_RendersOnInspectLayer_NotPlayerLegalTargets()
     {
-        var (vm, _, _, _) = Create();
+        var (vm, _, _, _, _) = Create();
         var blackCannon = Sq(2, 1);
 
         vm.OnCellClicked(blackCannon);
@@ -127,7 +129,7 @@ public sealed class InspectAndDrawTests
     [TestMethod]
     public void CI4_SelectedOwnPiece_CapturableEnemy_StillCaptures()
     {
-        var (vm, session, _, _) = Create(RedRookAndBlackRookFen);
+        var (vm, session, _, _, _) = Create(RedRookAndBlackRookFen);
         var redRook = Sq(5, 3);
         var blackRook = Sq(5, 0);
 
@@ -143,7 +145,7 @@ public sealed class InspectAndDrawTests
     [TestMethod]
     public void CI5_SelectedOwnPiece_UncapturableEnemy_InspectsAndClearsSelection()
     {
-        var (vm, session, _, _) = Create();
+        var (vm, session, _, _, _) = Create();
 
         vm.OnCellClicked(Sq(9, 0));    // 选中红车
         Assert.IsTrue(vm.Board.Selected >= 0, "红车应被选中");
@@ -157,7 +159,7 @@ public sealed class InspectAndDrawTests
     [TestMethod]
     public void CI6_SelectingOwnPiece_ClearsInspect()
     {
-        var (vm, _, _, _) = Create();
+        var (vm, _, _, _, _) = Create();
 
         vm.OnCellClicked(Sq(2, 1));    // 查看黑炮
         Assert.IsTrue(vm.Board.Inspected >= 0);
@@ -171,7 +173,7 @@ public sealed class InspectAndDrawTests
     public void CI7_ClickInspectTarget_DoesNotMove()
     {
         // 关键回归：查看落点后点其中一个落点格——那是「对方」的落点，不能被当成玩家落子。
-        var (vm, session, _, _) = Create();
+        var (vm, session, _, _, _) = Create();
         vm.OnCellClicked(Sq(2, 1));
         var target = vm.Board.InspectTargets[0];
 
@@ -195,7 +197,7 @@ public sealed class InspectAndDrawTests
     [TestMethod]
     public void CI9_Inspect_BlockedInTrialMode()
     {
-        var (vm, _, _, _) = Create();
+        var (vm, _, _, _, _) = Create();
         vm.EnterTrialCommand.Execute(null);
 
         vm.OnCellClicked(Sq(2, 1));    // 推演中点黑炮
@@ -268,11 +270,11 @@ public sealed class InspectAndDrawTests
     {
         // RedUpARookFen 里红车在 (8,0)（FEN 从 row 0 黑方底线写起，R8 是倒数第二段）。
         // (8,1) 是空格；黑方只有将，平移后红帅不会被将军，也不会对脸。
-        var (vm, session, _, _) = Create(RedUpARookFen);
+        var (vm, session, _, _, content) = Create(RedUpARookFen);
 
         vm.OfferDrawCommand.Execute(null);
         Assert.IsFalse(session.IsOver, "和棋被拒后对局继续");
-        Assert.AreEqual("s2_draw_declined", vm.Hint, "被拒绝时必须在面板内提示，且用对文案 key，不能静默");
+        Assert.AreEqual(content.Get("s2_draw_declined"), vm.Hint, "被拒绝时必须在面板内提示，且用对文案，不能静默");
 
         vm.OnCellClicked(Sq(8, 0));    // 选中红车
         vm.OnCellClicked(Sq(8, 1));    // 平移到空格
@@ -282,13 +284,13 @@ public sealed class InspectAndDrawTests
     [TestMethod]
     public void KD6_DrawOffer_BlockedInTrialMode()
     {
-        var (vm, session, _, _) = Create();
+        var (vm, session, _, _, content) = Create();
         vm.EnterTrialCommand.Execute(null);
 
         vm.OfferDrawCommand.Execute(null);
 
         Assert.IsFalse(session.IsOver, "推演中不能求和");
-        Assert.AreEqual("s2_trial_blocked", vm.Hint, "应提示先退出推演");
+        Assert.AreEqual(content.Get("s2_trial_blocked"), vm.Hint, "应提示先退出推演");
     }
 
     [TestMethod]
@@ -312,7 +314,7 @@ public sealed class InspectAndDrawTests
     [TestMethod]
     public void LD1_AgreedDraw_PersistedAsDraw_WithDrawAgreedReason()
     {
-        var (vm, session, _, games) = Create();
+        var (vm, session, _, games, _) = Create();
 
         vm.OfferDrawCommand.Execute(null);
 
@@ -329,7 +331,7 @@ public sealed class InspectAndDrawTests
     {
         // 「和棋也算一局」：对局一结束就结算，休息累计的局数必须 +1。
         // 初始局面 0 手即和，IsComplete=false；但休息计局不看 IsComplete，仍然要计。
-        var (vm, _, main, _) = Create();
+        var (vm, _, main, _, _) = Create();
         Assert.AreEqual(0, main.SessionGames);
 
         vm.OfferDrawCommand.Execute(null);
@@ -354,7 +356,7 @@ public sealed class InspectAndDrawTests
     {
         // 与现有「不足 10 手不算完整对局」口径一致：0 手和棋落库后 is_complete=0，
         // 不进入难度自适应窗口（它只看完整对局）。但休息累计仍然计一局（见 LD2）。
-        var (vm, session, _, games) = Create();
+        var (vm, session, _, games, _) = Create();
         vm.OfferDrawCommand.Execute(null);
 
         var record = games.Load(session.Id);
